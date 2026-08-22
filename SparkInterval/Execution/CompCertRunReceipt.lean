@@ -138,6 +138,21 @@ def compcertEnclavePins : List CompCertEnclavePin :=
   -- each deployment is therefore a separate app id and a separate
   -- reviewed identity.
   [
+  { -- Intel TDX, 2026-08-22, batch `shards`: 8 attested runs, one shard
+      -- each for seven campaigns that previously had no artifact at all.
+      -- ⚠ These are REDUCED-SCALE shards.  They demonstrate the campaign runs
+      -- end to end; they do NOT discharge the capstone atom, which is stated
+      -- over the full range.  platt211_window_row600 attests row 600 of 1092;
+      -- cdem_abel_5e9_shard000 covers 50 of 5000 segments.  Only the
+      -- a7_boundary shards carry proper carry-in seeds and compose to a whole.
+      pinId := "rh-x86-shards-2026-08-22"
+      appId := "f41f3c0d4ea2bb0b5191fcfe05e8dd3fddf55179"
+      composeHash :=
+        "eaf7990ff6ff4e4126ab7560897e5da5159441017db5b70ee34ad19a5cb83231"
+      enclavePublicKey :=
+        "049db13e977d366e0d2403252d16f5178397986613710e5996e826bf1bb8ec88fa28" ++
+        "165d9d37a7f2d92819cacab68e945f9b255aa4047b86aa7ae39436c6bf8923"
+      attestationAuthority := true },
   { -- Intel TDX, 2026-08-22, batch `pilots`: 2 attested CompCert run(s).
       pinId := "rh-x86-pilots-2026-08-22"
       appId := "a5363d2d478318f2c404f3ef7737b50c47039ee4"
