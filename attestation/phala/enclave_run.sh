@@ -98,8 +98,15 @@ main() {
   echo "== decoding embedded blobs =="
   # Binaries are gzip'd then base64'd; sources are base64'd.  Each digest is
   # checked against the value the compose names BEFORE anything is executed.
+  # xz + base85: 25% smaller than gzip + base64 over the artifact corpus, which
+  # is fewer deployments against the 200 KB compose cap.  Decoded with python3
+  # rather than coreutils because base85 has no shell tool; python3 is in the
+  # measured base image and already signs the receipt.  The digest gate below is
+  # unchanged and is what makes the encoding untrusted: a payload that does not
+  # hash to the value the compose pins is REFUSED before anything executes.
   decode_gz() {  # name expected_sha256 varname
-    printf '%s' "${!3}" | base64 -d | gzip -dc > "$1"
+    python3 -c 'import base64,lzma,os,sys
+sys.stdout.buffer.write(lzma.decompress(base64.b85decode(os.environ[sys.argv[1]])))' "$3" > "$1"
     local got; got="$(sha256sum "$1" | cut -d' ' -f1)"
     [ "$got" = "$2" ] || { echo "REFUSED: $1 sha256 $got != $2"; return 1; }
     chmod 0555 "$1"; echo "  $1 sha256=$got ($(stat -c%s "$1") bytes) OK"
@@ -115,7 +122,7 @@ main() {
   # deployment manifest decides how many there are and what they are called.
   for i in $(seq 0 $((ARTIFACT_COUNT - 1))); do
     eval "nm=\$A${i}_NAME; sha=\$A${i}_BIN_SHA"
-    decode_gz "$nm" "$sha" "A${i}_BIN_GZ_B64"
+    decode_gz "$nm" "$sha" "A${i}_BIN_XZ_B85"
   done
   for i in $(seq 0 $((SOURCE_COUNT - 1))); do
     eval "nm=\$S${i}_NAME; sha=\$S${i}_SRC_SHA"
