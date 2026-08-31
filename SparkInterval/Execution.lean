@@ -1,5 +1,6 @@
 import SparkInterval.Audit.TrustedComputeCertificates
 import SparkInterval.Execution.ArchitectureExecution
+import SparkInterval.Execution.CompCertReceiptExecution
 import SparkInterval.Execution.CompactArchitectureReceipt
 import SparkInterval.Execution.CompactClaimReceipt
 import SparkInterval.Execution.ProjectedCertificateProgram

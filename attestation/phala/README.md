@@ -9,6 +9,9 @@ The pipeline is **generic**: it names no artifact and no consumer. A
 its generated compose and its retained evidence; the pipeline is invoked against
 one. See `../../docs/PHALA_TDX_DEPLOYMENT.md` for the deployment format and
 `../../docs/TRUSTING_THE_ENCLAVE.md` for what the evidence proves.
+For the exact rolled C → canonical Clight → receipt handoff, including the
+commands and the deliberately low-level Lean admission type, see
+[`../../docs/EXACT_COMPCERT_RECEIPT_BRIDGE.md`](../../docs/EXACT_COMPCERT_RECEIPT_BRIDGE.md).
 
 | file | what it does |
 | --- | --- |
