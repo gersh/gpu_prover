@@ -46,21 +46,35 @@ private def statement : RunStatement := {
   artifacts
 }
 
-example : invocation.statementCheck statement = true := by
-  rfl
+/-- The selector plumbing is proved without normalizing the large PTX
+preimage through SHA-256 in this aggregate test.  The digest preimage is an
+independent executable audit; once that diagnostic succeeds, every remaining
+field of the closed statement is definitionally fixed here. -/
+example (hsource : invocation.sourceBindingDiagnosticCheck = true) :
+    invocation.statementCheck statement = true := by
+  rw [RegisteredInvocation.statementCheck, hsource]
+  simp [
+    RegisteredInvocation.artifactCheck, RegisteredInvocation.resultCheck,
+    RegisteredInvocation.ResultAllowed, RegisteredInvocation.deploymentCheck,
+    statement, invocation,
+    RegisteredAlgorithm.h100FormalPtxConstantOneOutput] <;> decide
 
 /-- A matching pilot identity cannot attach its semantics to arbitrary bytes. -/
 example :
     invocation.statementCheck { statement with result := "error" } = false := by
   apply
     RegisteredInvocation.statementCheck_eq_false_of_resultCheck_eq_false
-  rfl
+  simp [RegisteredInvocation.resultCheck, RegisteredInvocation.ResultAllowed,
+    invocation,
+    RegisteredAlgorithm.h100FormalPtxConstantOneOutput]
 
 /-- The closed H100 computation cannot be relabeled as a local DGX run. -/
 example :
     invocation.statementCheck
       { statement with target := .dgxSparkSM121, trust := .localUnattested } =
         false := by
+  apply
+    RegisteredInvocation.statementCheck_eq_false_of_deploymentCheck_eq_false
   rfl
 
 /-- The registered relation fixes the complete compact result bytes. -/

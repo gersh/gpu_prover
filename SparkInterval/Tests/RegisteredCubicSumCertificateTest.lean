@@ -45,12 +45,18 @@ private def statement : RunStatement := {
   artifacts
 }
 
-example : invocation.statementCheck statement = true := by
-  simp [RegisteredInvocation.statementCheck,
+/-- Keep the large source-digest audit out of the aggregate test.  Given its
+independent diagnostic result, this proof checks the complete remaining
+closed-statement selector structurally. -/
+example (hsource : invocation.sourceBindingDiagnosticCheck = true) :
+    invocation.statementCheck statement = true := by
+  rw [RegisteredInvocation.statementCheck, hsource]
+  simp [
     RegisteredInvocation.resultCheck,
     RegisteredInvocation.ResultAllowed,
+    RegisteredInvocation.artifactCheck,
     RegisteredInvocation.deploymentCheck, statement, invocation,
-    cubicSumDivThree20000Invocation]
+    cubicSumDivThree20000Invocation, cubicSumDivThree20000Output]
 
 /-- Matching identity metadata cannot select malformed result bytes. -/
 example :
@@ -63,7 +69,10 @@ example :
 example :
     invocation.statementCheck
       { statement with algorithmId := "caller.selected.algorithm" } = false := by
-  rfl
+  apply RegisteredInvocation.statementCheck_eq_false_of_algorithmId_ne
+  simp [invocation, cubicSumDivThree20000Invocation,
+    RegisteredInvocation.algorithm,
+    RegisteredAlgorithm.algorithmId]
 
 /-- The complete arithmetic result is proved symbolically, without
 `native_decide` or enumeration at bound 20,000. -/

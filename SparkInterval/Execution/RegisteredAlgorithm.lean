@@ -1762,6 +1762,22 @@ theorem statementCheck_eq_false_of_sourceBindingDiagnosticCheck_eq_false
     invocation.statementCheck statement = false := by
   simp [statementCheck, hcheck]
 
+/-- A statement outside the invocation's closed deployment profile is
+rejected without evaluating the independent source-digest diagnostic. -/
+theorem statementCheck_eq_false_of_deploymentCheck_eq_false
+    {invocation : RegisteredInvocation} {statement : RunStatement}
+    (hcheck : invocation.deploymentCheck statement = false) :
+    invocation.statementCheck statement = false := by
+  simp [statementCheck, hcheck]
+
+/-- A mismatched algorithm identifier is rejected without evaluating the
+independent source-digest diagnostic. -/
+theorem statementCheck_eq_false_of_algorithmId_ne
+    {invocation : RegisteredInvocation} {statement : RunStatement}
+    (hne : statement.algorithmId ≠ invocation.algorithm.algorithmId) :
+    invocation.statementCheck statement = false := by
+  simp [statementCheck, hne]
+
 /-- A statement-identical but differently admitted receipt cannot select a
 production invocation. -/
 theorem certificateBindingCheck_eq_false_of_receiptCheck_eq_false
