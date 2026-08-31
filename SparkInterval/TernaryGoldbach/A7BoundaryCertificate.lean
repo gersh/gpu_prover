@@ -485,6 +485,52 @@ theorem accepted_of_check_eq_true {certificate : Certificate}
       edgeCoverCheck_sound hedge0, edgeCoverCheck_sound hedge1,
       edgeCoverCheck_sound hedge2, edgeCoverCheck_sound hedge3⟩
 
+private theorem wellFormed_of_mem_contiguousFrom
+    {maxDepth edgeId : ℕ} {cursor : ℚ} {leaves : List DyadicLeaf}
+    (hcover : ContiguousFrom maxDepth edgeId cursor leaves)
+    {leaf : DyadicLeaf} (hmem : leaf ∈ leaves) :
+    leaf.WellFormed maxDepth := by
+  induction leaves generalizing cursor with
+  | nil => simp at hmem
+  | cons head tail ih =>
+      cases tail with
+      | nil =>
+          simp only [ContiguousFrom] at hcover
+          have hleaf : leaf = head := by
+            simpa only [List.mem_singleton] using hmem
+          subst leaf
+          exact hcover.1
+      | cons next rest =>
+          simp only [ContiguousFrom] at hcover
+          rcases hcover with ⟨hhead, _, _, _, htail⟩
+          rcases List.mem_cons.mp hmem with rfl | hmemTail
+          · exact hhead
+          · exact ih htail hmemTail
+
+/-- Every stored leaf of an accepted certificate satisfies the exact leaf
+guards.  This is the membership-oriented form needed by certificate-scoped
+analytic denotations. -/
+theorem wellFormed_of_mem
+    {certificate : Certificate} (haccepted : certificate.Accepted)
+    {leaf : DyadicLeaf} (hmem : leaf ∈ certificate.leaves) :
+    leaf.WellFormed certificate.maxDepth := by
+  rcases haccepted with
+    ⟨_, _, _, hcanonical, hleft, hright, hbottom, htop⟩
+  have hmem' :
+      leaf ∈
+        certificate.edgeLeaves 0 ++ certificate.edgeLeaves 1 ++
+          certificate.edgeLeaves 2 ++ certificate.edgeLeaves 3 := by
+    rw [← hcanonical]
+    exact hmem
+  simp only [List.mem_append] at hmem'
+  rcases hmem' with hmemRest | hmemTop
+  · rcases hmemRest with hmemRest | hmemBottom
+    · rcases hmemRest with hmemLeft | hmemRight
+      · exact wellFormed_of_mem_contiguousFrom hleft hmemLeft
+      · exact wellFormed_of_mem_contiguousFrom hright hmemRight
+    · exact wellFormed_of_mem_contiguousFrom hbottom hmemBottom
+  · exact wellFormed_of_mem_contiguousFrom htop hmemTop
+
 private theorem contiguousFrom_covers
     {maxDepth edgeId : ℕ} {cursor : ℚ} {leaves : List DyadicLeaf}
     (hcover : ContiguousFrom maxDepth edgeId cursor leaves)
