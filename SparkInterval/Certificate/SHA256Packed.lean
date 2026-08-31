@@ -211,6 +211,16 @@ def leUInt32 (bytes : PackedBytes) (start : Nat) : Nat :=
 def digest (bytes : PackedBytes) : String :=
   digestSource bytes.source
 
+/-- Discharge a packed digest with bounded compression chunks. -/
+theorem digest_eq_of_chunks {bytes : PackedBytes} {blocks : Nat}
+    {final : State}
+    (hcount : bytes.source.paddedSize / 64 = blocks)
+    (hchunks :
+      foldSourceBlocks (sourceBlockStep bytes.source) blocks 0 initialState =
+        final) :
+    bytes.digest = stateHex final := by
+  exact digestSource_eq_of_chunks hcount hchunks
+
 end PackedBytes
 
 /-- Render a natural number as exactly `byteWidth` bytes of lowercase

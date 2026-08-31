@@ -678,4 +678,102 @@ theorem digestString_eq_digestByteArray_toUTF8 (text : String) :
     digestString text = digestByteArray text.toUTF8 := by
   rfl
 
+
+/-! ## Linear-time block driver — correct, but NOT the bottleneck
+
+`hashBytes` selects each block with `padded.drop (index * 64)`, and `List.drop`
+is O(index), so the block loop is O(n²).  `hashBlocksFuel` below removes that:
+it consumes the padded message structurally, 64 bytes at a time, so the fold is
+O(n), and `hashBytesFast_eq` proves it computes exactly `hashBytes`.
+
+⚠ **Measured, and it does not move the ceiling.**  `digestStringFast` on 4 KB
+was *terminated* at 50 minutes where `digestString` finished in 3:13 and
+50.4 GB.  The block loop was never the dominant cost: `digestString` goes
+through `digestByteArray`, whose `ByteSource` reads the packed array without
+ever materialising a linked list, and that is what makes it viable.  Routing
+through `natBytes` — as `hashBytesFast` must, since it consumes a `List Nat` —
+materialises all n bytes and costs more than the O(i) indexed reads it saves.
+
+So the real quadratic in `EmittedCMatches` is upstream of the compression
+function: `String.toUTF8` building an array by repeated `push`, and the
+`List Char` normalisation of the emitted C itself.  A fix has to stream from
+the `String` to 64-byte blocks without materialising either representation;
+this driver is the second half of that, and is kept for it.  It is currently
+unused by `digestString`/`digestByteArray`, which are unchanged. -/
+
+/-- Fold `compress` over 64-byte blocks, consuming the list structurally.
+`fuel` is the block count; recursion is structural in it, so this reduces in
+the kernel without a well-founded-recursion unfolding. -/
+def hashBlocksFuel : Nat → State → List Nat → State
+  | 0, state, _ => state
+  | _ + 1, state, [] => state
+  | n + 1, state, bytes =>
+      hashBlocksFuel n (compress state (bytes.take 64)) (bytes.drop 64)
+
+/-- The linear-time counterpart of `hashBytes`. -/
+def hashBytesFast (bytes : List Nat) : State :=
+  let padded := pad bytes
+  hashBlocksFuel (padded.length / 64) initialState padded
+
+theorem hashBlocksFuel_eq_foldl :
+    ∀ (fuel : Nat) (bytes : List Nat) (state : State),
+      bytes.length = 64 * fuel →
+      hashBlocksFuel fuel state bytes =
+        (List.range fuel).foldl
+          (fun s i => compress s (bytes.drop (i * 64) |>.take 64)) state
+  | 0, bytes, state, hlen => by
+      have : bytes = [] := List.eq_nil_of_length_eq_zero (by omega)
+      subst this; rfl
+  | n + 1, bytes, state, hlen => by
+      cases bytes with
+      | nil => simp at hlen
+      | cons b bs =>
+          have hlen' : ((b :: bs).drop 64).length = 64 * n := by
+            simp only [List.length_drop, List.length_cons] at *
+            omega
+          rw [show hashBlocksFuel (n + 1) state (b :: bs)
+                = hashBlocksFuel n (compress state ((b :: bs).take 64))
+                    ((b :: bs).drop 64) from rfl,
+              hashBlocksFuel_eq_foldl n _ _ hlen',
+              List.range_succ_eq_map, List.foldl_cons, List.foldl_map]
+          have harg : ∀ i : Nat,
+              List.drop (i * 64) (List.drop 64 (b :: bs))
+                = List.drop ((i + 1) * 64) (b :: bs) := by
+            intro i
+            rw [List.drop_drop]
+            congr 1
+            omega
+          simp only [List.drop_zero, Nat.zero_mul, harg]
+
+theorem pad_length_eq (bytes : List Nat) :
+    (pad bytes).length = 64 * ((pad bytes).length / 64) := by
+  have h8 : (encodedLength bytes.length).length = 8 := by
+    simp only [encodedLength, List.length_map, List.length_range]
+  simp only [pad, List.length_append, List.length_cons, List.length_nil,
+    List.length_replicate, h8]
+  omega
+
+/-- **The fast driver computes exactly the reference.** -/
+theorem hashBytesFast_eq (bytes : List Nat) : hashBytesFast bytes = hashBytes bytes := by
+  unfold hashBytesFast hashBytes
+  exact hashBlocksFuel_eq_foldl _ _ _ (pad_length_eq bytes)
+
+/-- Packed-byte digest via the linear block driver. -/
+def digestByteArrayFast (bytes : ByteArray) : String :=
+  stateHex (hashBytesFast (natBytes bytes))
+
+theorem digestByteArrayFast_eq (bytes : ByteArray) :
+    digestByteArrayFast bytes = digestByteArray bytes := by
+  unfold digestByteArrayFast
+  rw [hashBytesFast_eq, digestByteArray_eq_reference, digestByteArrayReference]
+
+/-- String digest via the linear block driver; equal to `digestString`. -/
+def digestStringFast (text : String) : String :=
+  digestByteArrayFast text.toUTF8
+
+theorem digestStringFast_eq (text : String) :
+    digestStringFast text = digestString text := by
+  unfold digestStringFast digestString
+  rw [digestByteArrayFast_eq]
+
 end SparkInterval.Certificate.SHA256
