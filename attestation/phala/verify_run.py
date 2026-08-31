@@ -390,6 +390,11 @@ def main() -> int:
                              "<deployment>/x86-artifacts")
     parser.add_argument("--evidence-dir", type=pathlib.Path,
                         help="write the extracted evidence files here")
+    parser.add_argument(
+        "--allow-compose-drift", action="store_true",
+        help="verify a historical run from the quote-bound app-compose bytes "
+             "even when deployment/docker-compose.yaml has since changed; "
+             "the drift is reported but is not an attestation failure")
     args = parser.parse_args()
 
     # The deployment being checked: where its compose and artifacts live.  A
@@ -398,7 +403,25 @@ def main() -> int:
     deployment = (args.deployment or args.log.resolve().parent).resolve()
     if not (deployment / "docker-compose.yaml").exists():
         deployment = deployment.parent
-    args.build_dir = args.build_dir or (deployment / "x86-artifacts")
+    # Honour the manifest's `artifact_dir` the way build_compose.py does.  A
+    # deployment may point at a shared artifact directory; hardcoding
+    # "x86-artifacts" silently SKIPPED S4/S5 -- the checks that tie each
+    # receipt back to the locally built stamp -- and still reported PASSED.
+    if args.build_dir is None:
+        sub = "x86-artifacts"
+        manifest = deployment / "deployment.json"
+        if manifest.exists():
+            try:
+                manifest_document = json.loads(manifest.read_text())
+            except (OSError, json.JSONDecodeError) as error:
+                raise SystemExit(
+                    f"cannot read deployment manifest {manifest}: {error}") from error
+            sub = manifest_document.get("artifact_dir", sub)
+            if not isinstance(sub, str) or not sub:
+                raise SystemExit(
+                    f"deployment manifest {manifest}: artifact_dir must be a "
+                    "nonempty string")
+        args.build_dir = (deployment / sub).resolve()
 
     report = Report()
     blocks = parse_evidence(args.log.read_text(errors="replace"))
@@ -461,6 +484,7 @@ def main() -> int:
                  quote.mr_config_id.hex()[:34] + "…")
     local_compose = (deployment / "docker-compose.yaml").read_bytes()
     local_digest = hashlib.sha256(local_compose).hexdigest()
+    expectation_compose = local_compose
 
     # The enclave read the app-compose document's RAW bytes inside the measured
     # VM and committed two digests into the statement, so they sit inside
@@ -476,10 +500,18 @@ def main() -> int:
                      "(its raw digest is the compose hash)",
                      attested_doc == compose_hash and fields.get("self_consistent") == "1",
                      attested_doc[:24] + "\u2026")
-        report.check("C3 that measured document carries this repository's "
-                     "docker-compose.yaml, byte for byte",
-                     fields.get("docker_compose_file_sha256") == local_digest,
-                     f"{fields.get('bytes','?')} bytes, {local_digest[:16]}\u2026")
+        compose_matches_checkout = (
+            fields.get("docker_compose_file_sha256") == local_digest)
+        if args.allow_compose_drift and not compose_matches_checkout:
+            print("  [INFO] C3 historical compose differs from the mutable "
+                  "deployment/docker-compose.yaml"
+                  f"   measured={fields.get('docker_compose_file_sha256', '')[:16]}\u2026 "
+                  f"current={local_digest[:16]}\u2026")
+        else:
+            report.check("C3 that measured document carries this repository's "
+                         "docker-compose.yaml, byte for byte",
+                         compose_matches_checkout,
+                         f"{fields.get('bytes','?')} bytes, {local_digest[:16]}\u2026")
         # C4/C5 recompute both digests from the emitted bytes, so the enclave's
         # own arithmetic is checked rather than trusted.
         document = blocks.get("app-compose.json")
@@ -492,10 +524,22 @@ def main() -> int:
                 inner = json.loads(document)["docker_compose_file"].encode()
             except Exception:  # noqa: BLE001
                 inner = b""
-            report.check("C5 recomputed: the measured document's "
-                         "docker_compose_file is this repository's compose",
-                         inner == local_compose,
-                         f"{len(inner):,} vs {len(local_compose):,} bytes")
+            inner_digest = hashlib.sha256(inner).hexdigest()
+            report.check("C5 recomputed: measured docker_compose_file digest "
+                         "matches the signed statement",
+                         inner_digest == fields.get("docker_compose_file_sha256"),
+                         inner_digest[:16] + "…")
+            if args.allow_compose_drift:
+                expectation_compose = inner
+            if args.allow_compose_drift and inner != local_compose:
+                print("  [INFO] C5 retained measured docker_compose_file is "
+                      "historical; its bytes remain bound by C2/C4"
+                      f"   {len(inner):,} measured vs {len(local_compose):,} current bytes")
+            else:
+                report.check("C5b recomputed: the measured document's "
+                             "docker_compose_file is this repository's compose",
+                             inner == local_compose,
+                             f"{len(inner):,} vs {len(local_compose):,} bytes")
             # C6 reads the posture out of the document the CPU actually
             # hashed, not out of the file on disk.  C3/C5 already prove the
             # two are the same, so this is not a second integrity check -- it
@@ -590,7 +634,7 @@ def main() -> int:
                          and entry["stdout_sha256"] == expected_out,
                          (expected_out or "none")[:16] + "\u2026")
     print()
-    compose_text = local_compose.decode()
+    compose_text = expectation_compose.decode()
     # The single service, whatever it is called: the pipeline names no
     # deployment, so neither does the verifier.
     services = json.loads(compose_text[compose_text.index("{"):])["services"]
@@ -695,8 +739,9 @@ def main() -> int:
         print(f"verify: FAILED — {report.failed} check(s) did not pass")
         return 1
     if report.skipped:
-        print(f"verify: PASSED, with {report.skipped} check(s) SKIPPED (see [SKIP] above)")
-        return 0
+        print(f"verify: INCOMPLETE — {report.skipped} required check(s) were "
+              "SKIPPED (see [SKIP] above)")
+        return 2
     print("verify: PASSED — every check")
     return 0
 

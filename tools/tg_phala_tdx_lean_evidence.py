@@ -15,6 +15,8 @@ kernel; a wrong one is a build failure, not a silent acceptance.
     tools/tg_phala_tdx_lean_evidence.py packed FILE
     tools/tg_phala_tdx_lean_evidence.py digest-witnesses FILE [--chunk N] \\
         [--prefix-bytes HEX] [--source-expr EXPR] [--name NAME]
+    tools/tg_phala_tdx_lean_evidence.py packed-text-witnesses FILE \\
+        --texts-expr EXPR [--chunk N] [--name NAME]
 """
 
 from __future__ import annotations
@@ -39,7 +41,7 @@ def _witness_module():
 
 
 def packed_literal(data: bytes) -> str:
-    return "{ packed := 0x%s\n  byteCount := %d }" % (data.hex(), len(data))
+    return "{ packed := 0x%s,\n  byteCount := %d }" % (data.hex(), len(data))
 
 
 def emit_packed(path: Path) -> int:
@@ -94,6 +96,80 @@ def emit_digest_witnesses(path: Path, chunk: int, prefix: bytes,
     return 0
 
 
+def emit_packed_text_witnesses(path: Path, chunk: int,
+                               texts_expr: str, name: str) -> int:
+    """Emit a complete kernel-checked PackedTextCertificate scaffold."""
+    sha = "SparkInterval.Certificate.SHA256"
+    module = _witness_module()
+    data = path.read_bytes()
+    padded = module.pad(data)
+    blocks = len(padded) // 64
+    digest = hashlib.sha256(data).hexdigest()
+    bytes_name = f"{name}Bytes"
+
+    print(f"-- {path}: {len(data)} bytes, {blocks} padded blocks")
+    print(f"-- sha256 {digest}")
+    print("set_option maxRecDepth 400000 in")
+    print(f"def {bytes_name} : {sha}.PackedBytes where")
+    print(f"  packed := 0x{data.hex()}")
+    print(f"  byteCount := {len(data)}")
+
+    state = list(module.INITIAL)
+    offset = 0
+    index = 0
+    theorem_names = []
+    while offset < blocks:
+        width = min(chunk, blocks - offset)
+        before = module.state_literal(state)
+        for step in range(width):
+            state = module.compress(
+                state, padded[(offset + step) * 64:(offset + step + 1) * 64])
+        after = module.state_literal(state)
+        theorem = f"{name}_shaChunk{index}"
+        theorem_names.append(theorem)
+        print()
+        print("set_option maxRecDepth 400000 in")
+        print(f"private theorem {theorem} :")
+        print(f"    {sha}.foldSourceBlocks")
+        print(f"      ({sha}.sourceBlockStep {bytes_name}.source) {width} "
+              f"{offset * 64}")
+        print(f"      {before} =")
+        print(f"    {after} := by")
+        print("  rfl")
+        offset += width
+        index += 1
+
+    chain = theorem_names[-1]
+    for back in range(index - 2, -1, -1):
+        chain = (f"{sha}.foldSourceBlocks_of_split _ "
+                 f"{theorem_names[back]} ({chain})")
+
+    print()
+    print(f"theorem {name}_digest :")
+    print(f"    {bytes_name}.digest = \"{digest}\" := by")
+    print(f"  change {bytes_name}.digest = {sha}.stateHex "
+          f"{module.state_literal(state)}")
+    print(f"  apply {sha}.PackedBytes.digest_eq_of_chunks "
+          f"(blocks := {blocks}) (by decide +kernel)")
+    print(f"  simpa only [{sha}.initialState, Nat.reduceAdd] using {chain}")
+
+    print()
+    print(f"def {name}Texts : List String := {texts_expr}")
+    print()
+    print("set_option maxHeartbeats 10000000 in")
+    print("set_option maxRecDepth 400000 in")
+    print(f"theorem {name}_textCheck :")
+    print(f"    {sha}.packedTextCheck {bytes_name} {name}Texts = true := by")
+    print("  decide +kernel")
+    print()
+    print(f"def {name}PackedText : {sha}.PackedTextCertificate := {{")
+    print(f"  bytes := {bytes_name}")
+    print(f"  texts := {name}Texts")
+    print(f"  check := {name}_textCheck")
+    print("}")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -109,13 +185,25 @@ def main(argv: list[str]) -> int:
     witnesses.add_argument("--source-expr", default="source")
     witnesses.add_argument("--name", default="evidence")
 
+    packed_text = sub.add_parser(
+        "packed-text-witnesses",
+        help="emit packed bytes, chunked SHA witnesses, and text-window check")
+    packed_text.add_argument("file")
+    packed_text.add_argument("--chunk", type=int, default=6)
+    packed_text.add_argument("--texts-expr", required=True)
+    packed_text.add_argument("--name", default="artifact")
+
     arguments = parser.parse_args(argv)
     if arguments.command == "packed":
         return emit_packed(Path(arguments.file))
-    return emit_digest_witnesses(
+    if arguments.command == "digest-witnesses":
+        return emit_digest_witnesses(
+            Path(arguments.file), arguments.chunk,
+            bytes.fromhex(arguments.prefix_bytes),
+            arguments.source_expr, arguments.name)
+    return emit_packed_text_witnesses(
         Path(arguments.file), arguments.chunk,
-        bytes.fromhex(arguments.prefix_bytes),
-        arguments.source_expr, arguments.name)
+        arguments.texts_expr, arguments.name)
 
 
 if __name__ == "__main__":

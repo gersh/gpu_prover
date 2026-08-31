@@ -127,9 +127,28 @@ it failed to reproduce the measured hash. Read the real bytes from
 `/tapp/app-compose.json` (also at `/dstack/app-compose.json`) *inside* the VM,
 where they are exactly what was hashed.
 
-**Size limit:** `docker_compose_file` plus `pre_launch_script` must stay under
-**200 KB**. Beyond that, reference an image by digest and record that digest in
-the signed statement.
+**Size limit — there are TWO, on different paths.** Both figures below are
+measured; an earlier revision of this document reported only the second and
+called the first "5× too strict", which is wrong.
+
+* **200 KB, enforced by the `phala` CLI** (v1.1.20), client-side, before any
+  request is sent: `Combined size of docker compose file and pre-launch script
+  is too large (305KB). Maximum allowed size is 200KB.` `deploy.sh` goes
+  through the CLI, so **this is the operative limit today.**
+* **1 MiB on the whole HTTP request body**, enforced by an nginx
+  `client_max_body_size 1m` in front of the API. `POST /api/v1/cvms/provision`
+  accepts a 1,024,687-byte body and returns `413 Request Entity Too Large` at
+  1,049,093. Every JSON field counts toward it, not `docker_compose_file`
+  alone. This applies only if you bypass the CLI and call the API directly.
+
+`provision` validates and returns an `app_id`/`compose_hash` **without creating
+a CVM**, so the API limit can be probed for free. Note that probing it does NOT
+tell you whether the CLI will accept the same payload — measure the path you
+actually deploy through. Re-measure if the platform changes; both are
+implementation settings, not protocol guarantees.
+
+Above 200 KB, split the batch. Beyond 1 MiB, reference an image by digest and
+record that digest in the signed statement.
 
 ## 3. What the enclave does, in order
 

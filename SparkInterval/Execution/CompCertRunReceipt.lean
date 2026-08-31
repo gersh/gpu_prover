@@ -131,10 +131,12 @@ def compcertEnclavePins : List CompCertEnclavePin :=
   -- below: a person asserting each key was derived inside an enclave.
   -- Evidence: `audits/compcert/rh_phala_<batch>/retained-evidence/` in
   -- the consuming repository, each re-verifying offline against the
-  -- pinned Intel SGX Root CA.  904 checks, 0 failures, 73 receipts.
+  -- pinned Intel SGX Root CA.  The current verifier was rerun on all thirteen
+  -- retained deployments on 2026-08-31: every E+Q+A+R+C+S check passed with
+  -- no failures and no skips, covering 135 signed receipts.
   --
-  -- Five deployments rather than one because `docker_compose_file` is
-  -- capped at 200 KB; the artifacts do not fit in a single compose, and
+  -- Thirteen deployments rather than one because the supported phala CLI path
+  -- caps compose + pre-launch bytes at 200 KB; the artifacts do not fit, and
   -- each deployment is therefore a separate app id and a separate
   -- reviewed identity.
   [
@@ -197,6 +199,69 @@ def compcertEnclavePins : List CompCertEnclavePin :=
       enclavePublicKey :=
         "04c1794247852c52e7537b877e368a26267cc9b346bdf3a5f3224d610ae5ed77e555" ++
         "5bdd5fbd9431c36019091acd506ae0bd92df9ffc7537982e2c2e0b33669144"
+      attestationAuthority := true },
+  { -- Intel TDX, initial four-artifact production/pilot deployment.
+      pinId := "rh-x86-initial-2026-08-19"
+      appId := "337152bfe43b50dd914b0f73a2e42893bfc15d58"
+      composeHash :=
+        "6b408293506fff9d79a3d131a8d0e0e65914ae60c567d408d1aac02cce684a88"
+      enclavePublicKey :=
+        "049a709e6d91f1173dd4b9c00fdaf47c690c99989bbac21161c6b4af486f8980ad" ++
+        "123c5cbefcc2948aae66113a9278858322c6f9538cc69d6d5db72f859cebdb7a"
+      attestationAuthority := true },
+  { -- Intel TDX, fast batch 1: 32 attested CompCert runs.
+      pinId := "rh-x86-fast1-2026-08-19"
+      appId := "110095151a0796e9b0e2f5c0e3b216cbc33247e6"
+      composeHash :=
+        "c330c836ab7730e28802b909ecff13e48030a799048501662357bd5503ff7763"
+      enclavePublicKey :=
+        "0472c93c8746132e8c5e1cf3ba7f151d73c90fc8d9c332d6e5bc2e1a5f278ade73" ++
+        "b81d10f8666e5fcab70324e0e96b53f8cf0ce919b90f6f7268ac98fc16eb50ab"
+      attestationAuthority := true },
+  { -- Intel TDX, fast batch 2: 3 attested CompCert runs.
+      pinId := "rh-x86-fast2-2026-08-19"
+      appId := "dd7bf8a91a1ad5249fa4aa824efa8c5e790ba382"
+      composeHash :=
+        "734a6460d0a202904a57b00233be7d28cff7aae6e772e6b30d66a23fff7b5468"
+      enclavePublicKey :=
+        "048ec1ec1006eaa3316c772a8c4e397f595fbf61673b11075413565dda3141023ca1c" ++
+        "9d6ffbd44b027965463ac72c084a022b7b9139016cd075efa305be74000db"
+      attestationAuthority := true },
+  { -- Intel TDX, fast pilot batch: 2 attested CompCert runs.
+      pinId := "rh-x86-fastpilots-2026-08-19"
+      appId := "bd203ee9cfae6b1e5693ef2e40a162d9b1d0d422"
+      composeHash :=
+        "532498bca406210d596aef72a5d5c996d42399e94c9015b38904cb2285c22aa7"
+      enclavePublicKey :=
+        "04b314e22b4a4db69ece5f4b45029a7f48bd314f833a5067bacfbd791430a8759c7d" ++
+        "317d72055a718640ca6f8a970f7067de764520eb9c01d8e978c14f86d7ec97"
+      attestationAuthority := true },
+  { -- Intel TDX, gap-fill batch A: 6 attested CompCert runs.
+      pinId := "rh-x86-gapfill-a-2026-08-23"
+      appId := "4e19ab08b7a6b77907f2b69575dbda817d476aa9"
+      composeHash :=
+        "10bfb7ac032cfcb1e4c62be4594cb6580f5ae98a038f512e93beed28291f981a"
+      enclavePublicKey :=
+        "04df87b594803bd8ccdde50563982f66adc6e995d5bc46ee5718e2e5091c343fcc02" ++
+        "123d900862b24ca2e370638cc5112beef43a7cb95a654d5b534f2d32110307"
+      attestationAuthority := true },
+  { -- Intel TDX, gap-fill batch B: 6 attested CompCert runs.
+      pinId := "rh-x86-gapfill-b-2026-08-23"
+      appId := "49e4c98c4a4a9c52ddcd7e67ac1d82bcd4ebd8e4"
+      composeHash :=
+        "1b5eae8bf93a3d5484fb9f028ad2a85a615397131c59327f5b1c46fedba7e84d"
+      enclavePublicKey :=
+        "04986713a6fed788f18bcc61857ce7b544e921d4a9fbc9dda126e54964e755d4e6715" ++
+        "6c4638b4e02b723d29f23e667ce81c8785d8cc2c3514408cdc95ac724501e"
+      attestationAuthority := true },
+  { -- Intel TDX, gap-fill batch C: 1 attested CompCert run.
+      pinId := "rh-x86-gapfill-c-2026-08-23"
+      appId := "10fcbb82237f38b2e01ed7b930e936225fc1e7dd"
+      composeHash :=
+        "4e0c8b85c3906ca4ed131ed6da4ec922792c359867394a9b41cffd938e2bc5ec"
+      enclavePublicKey :=
+        "0413ec74a64010f924358e37b98c03d0d58d1a941b1db9086c876049f23a3fcacaf6" ++
+        "16a932bf8c22cc12989a75fda34fc600e1d8244773508ff9b91a676b886eee"
       attestationAuthority := true } ]
 
 /-- Lookup by app id.  Duplicate app ids are rejected by the generator before

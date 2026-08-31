@@ -62,7 +62,10 @@ document = json.loads(text[text.index("{"):])
 service = next(iter(document["services"].values()))  # whatever it is called
 script = service["command"][2].replace("$$", "$")
 work.joinpath("entrypoint.sh").write_text(script)
-env = dict(service["environment"])
+# Compose un-escapes `$$` to `$` in values before the container sees them;
+# mirror that here or the rehearsal would feed the entry point escaped
+# payloads and every artifact would fail its digest check.
+env = {k: v.replace("$$", "$") for k, v in service["environment"].items()}
 env["RUNNER"] = "qemu-x86_64-static -L /usr/x86_64-linux-gnu"
 work.joinpath("env.list").write_text(
     "".join(f"{k}={v}\n" for k, v in env.items()))

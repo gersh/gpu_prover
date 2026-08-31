@@ -34,10 +34,10 @@ as produced by the cross-build tooling.
 from __future__ import annotations
 
 import argparse
-import base64, lzma
-import gzip
+import base64
 import hashlib
 import json
+import lzma
 import pathlib
 import sys
 
@@ -54,7 +54,7 @@ def die(message: str) -> None:
 
 
 def load_artifact(build: pathlib.Path, name: str) -> tuple[str, str, dict]:
-    """Return (gz+b64 payload, sha256, stamp), refusing anything not x86_64."""
+    """Return (xz+b85 payload, sha256, stamp), refusing anything not x86_64."""
     binary, stamp_path = build / name, build / f"{name}.x86.stamp.json"
     if not binary.exists() or not stamp_path.exists():
         die(f"{name}: expected {binary} and {stamp_path}")
@@ -72,7 +72,7 @@ def load_artifact(build: pathlib.Path, name: str) -> tuple[str, str, dict]:
         die(f"{name}: stamp records no expected transcript digest; rebuild")
     # xz + base85 rather than gzip + base64.  Measured over 92 artifacts it is
     # 25% smaller (1,036,556 B -> 773,890 B), which is 9 deployments instead of
-    # 11 against dstack's 200 KB cap on `docker_compose_file`.  xz beats gzip on
+    # 11 against the phala CLI's 200 KB compose + pre-launch cap.  xz beats gzip on
     # these because they are table-heavy generated code; base85 carries 4 bytes
     # per 5 characters against base64's 3 per 4.
     #
@@ -120,7 +120,7 @@ def main() -> int:
         env[f"A{i}_EXPECT_SHA"] = check["stdout_sha256"]
         env[f"A{i}_C_SHA"] = stamp["c_sha256"]
         report.append(f"  {name:34s} {digest[:16]}… {stamp['binary_bytes']:>8d} B "
-                      f"-> {len(payload):>7d} B b64  [{stamp['mode']}]  "
+                      f"-> {len(payload):>7d} B b85  [{stamp['mode']}]  "
                       f"expect exit={env[f'A{i}_EXPECT_EXIT']} "
                       f"out={check['stdout_sha256'][:12]}…")
 
@@ -132,7 +132,7 @@ def main() -> int:
     data = manifest.get("data", [])
     env["DATA_COUNT"] = str(len(data))
     for i, entry in enumerate(data):
-        raw = (manifest_path.parent / entry["path"]).read_bytes()
+        raw = (base / entry["path"]).resolve().read_bytes()
         env[f"D{i}_NAME"] = entry["name"]
         env[f"D{i}_B64"] = base64.b64encode(raw).decode()
         env[f"D{i}_SHA"] = hashlib.sha256(raw).hexdigest()
@@ -160,6 +160,15 @@ def main() -> int:
     # Pinned empty: in the TD the artifacts and the machine are both x86_64.
     # Only the local rehearsal overrides it (see dry_run.sh).
     env["RUNNER"] = ""
+
+    # Compose interpolates environment VALUES too, not only the script below.
+    # base64 has no `$`, so this was invisible until the payloads moved to
+    # base85, whose alphabet includes it: compose replaced a payload's `$kydw`
+    # with the empty string and aborted outright on a `${` it could not parse
+    # ("invalid interpolation format for ... A0_BIN_XZ_B85").  Escaping is
+    # transparent -- compose turns `$$` back into `$` before the container sees
+    # it -- and the digest each artifact is checked against is unchanged.
+    env = {k: v.replace("$", "$$") for k, v in env.items()}
 
     # Compose runs its own interpolation pass before the shell sees the script
     # and aborts on `${VAR:?msg}`.  Escaping every `$` as `$$` stops that.
@@ -237,9 +246,13 @@ def main() -> int:
     size = len(text.encode())
     print(f"\ncompose: {out}  ({size:,} bytes)")
     print(f"compose sha256: {hashlib.sha256(text.encode()).hexdigest()}")
+    # deploy.sh uses phala CLI 1.1.20, which rejects compose + pre-launch
+    # script above 200 KB before contacting the API.  The API has a distinct
+    # measured 1 MiB whole-request limit, but that larger limit is irrelevant
+    # to the supported CLI path.  Leave margin for the CLI's size accounting.
     if size > 180_000:
-        print("⚠ approaching the 200 KB limit on docker_compose_file + "
-              "pre_launch_script; reference an image by digest instead")
+        print("⚠ approaching the phala CLI's 200 KB compose + pre-launch "
+              "script limit; split the batch")
     return 0
 
 

@@ -43,7 +43,10 @@ and all re-checked by the kernel:
 | `signatureBinds` | a valid P-256 signature over that digest, under the key the receipt names |
 
 `emits : EmittedCMatches …` is `SHA256(emitRolled program name ++ mainText) =
-spec.emittedCDigest` — proved by `decide +kernel`, not assumed.
+spec.emittedCDigest` — proved, not assumed.  Large artifacts use
+`PackedTextCertificate` to check structured emitter chunks against consecutive
+packed-byte windows and bounded SHA-256 compression witnesses; a wrong
+generated witness fails in the kernel.
 
 ## 3. What the axiom does **not** verify
 

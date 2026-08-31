@@ -70,16 +70,18 @@ the single step "the enclave really executed it".
 | link | how | measured |
 | --- | --- | --- |
 | receipt digest recomputes; signature verifies; key is in the reviewed table | `decide +kernel` | 69 s, 28.3 GB |
-| the artifact is the compilation of *this* program | `decide +kernel` | 45 s, 20.7 GB |
+| the artifact is the compilation of *this* program | structured UTF-8 window checks in the kernel | 8,101-byte production example builds |
 | `Returns v ↔ denote = some v` | proved (`ProgramClaim.returns_iff`) | — |
 | the compiled C computes the denotation | proved (`evalCC_compile`) | — |
 | the denotation implies your statement | proved, per computation | — |
 | the machine executed it | **admitted**, gated on the signature | — |
 
-Cost is dominated by `String`, not cryptography: ECDSA is 3.9 s, while
-`digestString` of 1,024 bytes is 92 s / 22 GB and of 2,048 bytes does not
-finish in 2,885 s. `SHA256Packed` digests 5,010 bytes by `rfl` and is the route
-for anything larger than about a kilobyte.
+Cost used to be dominated by monolithic `String` reduction, not cryptography:
+`digestString` of 1,024 bytes took 92 s / 22 GB and 2,048 bytes did not finish
+in 2,885 s.  `PackedText` now compares the verified emitter's structured
+chunks with consecutive windows of one packed byte source, and
+`SHA256Packed` checks bounded compression states.  The production 8,101-byte
+UFold artifact closes through this route without a whole-string equality.
 
 ## 3. Using it
 
@@ -100,8 +102,12 @@ for anything larger than about a kilobyte.
 5. Deploy, capture the evidence, verify it offline, destroy the VM.
 6. Add the enclave identity to the reviewed pin table — the one human judgement
    in the chain.
-7. In Lean: instantiate the receipt, discharge the artifact-to-program binding
-   by `decide +kernel`, apply the axiom. Generate the receipt literal rather
+7. In Lean: instantiate the receipt, generate a packed text witness, discharge
+   the structured artifact-to-program binding, and apply the shared axiom.
+   Generate the byte/SHA scaffold with
+   `tools/tg_phala_tdx_lean_evidence.py packed-text-witnesses ARTIFACT.c
+   --texts-expr emitterChunks --name artifact`; every generated value is
+   rechecked by the kernel. Generate the receipt literal rather
    than transcribing it — `tools/attest/emit_lean_receipt.py <evidence-dir>
    <algorithm-id>` in this repository, which
    reads the receipt the enclave signed and prints the Lean structure. Get one
@@ -119,6 +125,14 @@ for anything larger than about a kilobyte.
    by flipping one hex digit of a real signature: the build fails, which is the
    check working.
 
+For a retained historical deployment whose checked-in compose has since been
+regenerated, pass `--allow-compose-drift` to `verify_run.py`. This does not
+waive compose integrity: the verifier recomputes the quote-bound
+`app-compose.json`, hashes its embedded historical compose against the signed
+statement, and uses those measured bytes for expectation checks. It waives
+only equality with the mutable current checkout. Any skipped C/S/G check is an
+incomplete verification and exits nonzero.
+
 Adding a run touches no enumeration; an artifact is *data*.
 
 ## 4. Where the pieces live
@@ -128,6 +142,9 @@ Adding a run touches no enumeration; an artifact is *data*.
 | what identifies an artifact | `SparkInterval/Execution/CompCertRunLedger.lean` |
 | the receipt checker and the pin table | `SparkInterval/Execution/CompCertRunReceipt.lean` |
 | splitting a TDX check into four affordable parts | `SparkInterval/Execution/PhalaTdxOutcomeSplit.lean` |
+| packed bytes and bounded SHA-256 proofs | `SparkInterval/Certificate/SHA256Packed.lean` |
+| structured emitter-text byte correspondence | `SparkInterval/Certificate/PackedText.lean` |
+| packed-text/SHA witness generator | `tools/tg_phala_tdx_lean_evidence.py` |
 | producer-side mirrors, pure stdlib so an enclave can run them | `tg_verifier/compcert_run_spec.py`, `compcert_run_receipt.py` |
 | the Lean↔Python junction test | `tests/test_compcert_run_spec_junction.py` |
 
@@ -142,12 +159,12 @@ yourself, see [`TRUSTING_THE_ENCLAVE.md`](TRUSTING_THE_ENCLAVE.md).
 
 ## 5. Worked example
 
-The first consumer is a formalisation of the ternary Goldbach conjecture, which
-carries about ninety such computations. One of them,
-`AnalyticNT.LargeSieve.ceU_harm_fx_le` — a bound on `∑_{i ≤ 2²⁰} ⌈2⁴⁴/i⌉` — is
-closed end to end from an Intel TDX run: the receipt is kernel-checked, the
-artifact-to-program binding is kernel-proved, and the statement follows with
-one axiom.
+The first consumer is a formalisation of ternary Goldbach, which carries about
+ninety such computations.  Two production runs are now closed end to end from
+retained Intel TDX receipts.  The larger worked instance,
+`ufold_uiv7_cert_3`, binds 8,101 emitter bytes and 127 padded SHA-256 blocks in
+the kernel; its historical standalone run axiom is now a theorem whose only
+extra-logical dependency is the one shared execution admission.
 
 It is an example, not the point. The mechanism knows nothing about number
 theory.
