@@ -171,7 +171,20 @@ def toGrid (kind : StreamKind) (event : IsolationEvent) : TuringGridEvent := {
   multiplicity := event.multiplicity
 }
 
+/-- Repeat the conservative source cell once for every multiplicity slot.
+This is the exact bracket order consumed by `eventRecordCheck`: a direct
+event contributes one cell and a resolved stationary event contributes two
+copies of its common outer cell. -/
+def expandedBounds (event : IsolationEvent) : List (ℚ × ℚ) :=
+  List.replicate event.multiplicity
+    ((event.leftSample : ℚ), (event.rightSample : ℚ))
+
 end IsolationEvent
+
+/-- Conservative source cells expanded to one entry per retained strict
+bracket. -/
+def expandedEventBounds (events : List IsolationEvent) : List (ℚ × ℚ) :=
+  events.flatMap IsolationEvent.expandedBounds
 
 /-- Boundary signs and the ordered bracket records for one named stream. -/
 structure Stream where
@@ -244,6 +257,135 @@ private def eventRecordCheck : List BracketRecord → List IsolationEvent → Bo
         else false)
   | _, _ => false
 
+private theorem eventRecordCheck_cons
+    (first : BracketRecord) (brackets : List BracketRecord)
+    (event : IsolationEvent) (events : List IsolationEvent) :
+    eventRecordCheck (first :: brackets) (event :: events) =
+      (decide ((event.leftSample : ℚ) ≤ first.lowerOffset) &&
+        (if event.multiplicity = 1 then
+          decide (first.upperOffset ≤ (event.rightSample : ℚ)) &&
+            decide (first.resolver = .direct ∨
+              first.resolver = .pinnedArbFallback) &&
+            eventRecordCheck brackets events
+        else if event.multiplicity = 2 then
+          match brackets with
+          | second :: rest =>
+              decide (first.resolver = .stationaryLeft) &&
+                decide (second.resolver = .stationaryRight) &&
+                decide (first.upperOffset = second.lowerOffset) &&
+                decide (second.upperOffset ≤ (event.rightSample : ℚ)) &&
+                eventRecordCheck rest events
+          | [] => false
+        else false)) := by
+  cases brackets <;> simp [eventRecordCheck]
+
+private theorem eventRecordCheck_expandedBounds :
+    ∀ (brackets : List BracketRecord) (events : List IsolationEvent),
+      eventRecordCheck brackets events = true →
+      (∀ record ∈ brackets, record.lowerOffset < record.upperOffset) →
+      List.Forall₂
+        (fun record bounds =>
+          bounds.1 ≤ record.lowerOffset ∧ record.upperOffset ≤ bounds.2)
+        brackets (expandedEventBounds events) := by
+  intro brackets events
+  induction events generalizing brackets with
+  | nil =>
+      cases brackets <;> simp [eventRecordCheck, expandedEventBounds]
+  | cons event events induction =>
+      cases brackets with
+      | nil => simp [eventRecordCheck]
+      | cons first brackets =>
+          intro hcheck hlocal
+          rw [eventRecordCheck_cons] at hcheck
+          have hleft : (event.leftSample : ℚ) ≤ first.lowerOffset :=
+            of_decide_eq_true (Bool.and_eq_true_iff.mp hcheck).1
+          have htail := (Bool.and_eq_true_iff.mp hcheck).2
+          by_cases hone : event.multiplicity = 1
+          · simp only [hone, if_pos] at htail
+            simp only [Bool.and_eq_true] at htail
+            have hright : first.upperOffset ≤ (event.rightSample : ℚ) :=
+              of_decide_eq_true (by tauto :
+                decide (first.upperOffset ≤ (event.rightSample : ℚ)) = true)
+            have hrest : eventRecordCheck brackets events = true := by tauto
+            have hforall := induction brackets hrest (by
+              intro record hrecord
+              exact hlocal record (List.mem_cons_of_mem first hrecord))
+            have hhead :
+                ((event.leftSample : ℚ), (event.rightSample : ℚ)).1 ≤
+                    first.lowerOffset ∧
+                  first.upperOffset ≤
+                    ((event.leftSample : ℚ), (event.rightSample : ℚ)).2 :=
+              ⟨hleft, hright⟩
+            have hcons :
+                List.Forall₂
+                  (fun record bounds =>
+                    bounds.1 ≤ record.lowerOffset ∧
+                      record.upperOffset ≤ bounds.2)
+                  (first :: brackets)
+                  (((event.leftSample : ℚ), (event.rightSample : ℚ)) ::
+                    expandedEventBounds events) :=
+              .cons hhead hforall
+            simpa [expandedEventBounds, IsolationEvent.expandedBounds, hone]
+              using hcons
+          · simp only [hone, if_false] at htail
+            by_cases htwo : event.multiplicity = 2
+            · simp only [htwo, if_pos] at htail
+              cases brackets with
+              | nil => simp at htail
+              | cons second rest =>
+                  simp only [Bool.and_eq_true] at htail
+                  have htouch : first.upperOffset = second.lowerOffset :=
+                    of_decide_eq_true (by tauto :
+                      decide (first.upperOffset = second.lowerOffset) = true)
+                  have hrightSecond :
+                      second.upperOffset ≤ (event.rightSample : ℚ) :=
+                    of_decide_eq_true (by tauto :
+                      decide (second.upperOffset ≤
+                        (event.rightSample : ℚ)) = true)
+                  have hrest : eventRecordCheck rest events = true := by tauto
+                  have hfirstLt := hlocal first (by simp)
+                  have hsecondLt := hlocal second (by simp)
+                  have hleftSecond :
+                      (event.leftSample : ℚ) ≤ second.lowerOffset := by
+                    rw [← htouch]
+                    exact hleft.trans hfirstLt.le
+                  have hrightFirst :
+                      first.upperOffset ≤ (event.rightSample : ℚ) := by
+                    rw [htouch]
+                    exact hsecondLt.le.trans hrightSecond
+                  have hforall := induction rest hrest (by
+                    intro record hrecord
+                    exact hlocal record (by simp [hrecord]))
+                  have hheadFirst :
+                      ((event.leftSample : ℚ), (event.rightSample : ℚ)).1 ≤
+                          first.lowerOffset ∧
+                        first.upperOffset ≤
+                          ((event.leftSample : ℚ),
+                            (event.rightSample : ℚ)).2 :=
+                    ⟨hleft, hrightFirst⟩
+                  have hheadSecond :
+                      ((event.leftSample : ℚ), (event.rightSample : ℚ)).1 ≤
+                          second.lowerOffset ∧
+                        second.upperOffset ≤
+                          ((event.leftSample : ℚ),
+                            (event.rightSample : ℚ)).2 :=
+                    ⟨hleftSecond, hrightSecond⟩
+                  have hcons :
+                      List.Forall₂
+                        (fun record bounds =>
+                          bounds.1 ≤ record.lowerOffset ∧
+                            record.upperOffset ≤ bounds.2)
+                        (first :: second :: rest)
+                        (((event.leftSample : ℚ),
+                            (event.rightSample : ℚ)) ::
+                          ((event.leftSample : ℚ),
+                            (event.rightSample : ℚ)) ::
+                          expandedEventBounds events) :=
+                    .cons hheadFirst (.cons hheadSecond hforall)
+                  simpa [expandedEventBounds, IsolationEvent.expandedBounds,
+                    htwo] using hcons
+            · simp [htwo] at htail
+
 private def eventRangeCheck (kind : StreamKind) :
     Option Int → List IsolationEvent → Bool
   | _, [] => true
@@ -254,6 +396,21 @@ private def eventRangeCheck (kind : StreamKind) :
           | some previousRight => decide (previousRight ≤ event.leftSample)) &&
         eventRangeCheck kind (some event.rightSample) rest
 
+private theorem eventRangeCheck_event_check
+    (kind : StreamKind) :
+    ∀ (previous : Option Int) (events : List IsolationEvent),
+      eventRangeCheck kind previous events = true →
+      ∀ event ∈ events, event.checkInRange kind = true := by
+  intro previous events
+  induction events generalizing previous with
+  | nil => simp
+  | cons first rest induction =>
+      intro hcheck event hevent
+      simp only [eventRangeCheck, Bool.and_eq_true] at hcheck
+      rcases List.mem_cons.mp hevent with rfl | hevent
+      · exact hcheck.1.1
+      · exact induction _ hcheck.2 event hevent
+
 def checkRecords (kind : StreamKind) (stream : Stream) : Bool :=
   stream.leftBoundary.check && stream.rightBoundary.check &&
     sequenceCheck kind stream.leftBoundary.positive
@@ -261,6 +418,265 @@ def checkRecords (kind : StreamKind) (stream : Stream) : Bool :=
     resolverCheck stream.brackets &&
     eventRangeCheck kind none stream.events &&
     eventRecordCheck stream.brackets stream.events
+
+private theorem sequenceCheck_record_check
+    (kind : StreamKind) (leftPositive rightPositive : Bool) :
+    ∀ (previous : Option (ℚ × Bool)) (records : List BracketRecord),
+      sequenceCheck kind leftPositive rightPositive previous records = true →
+      ∀ record ∈ records, record.checkInRange kind = true := by
+  intro previous records
+  induction records generalizing previous with
+  | nil =>
+      intro _ record hrecord
+      simp at hrecord
+  | cons first rest induction =>
+      intro hcheck record hrecord
+      simp only [sequenceCheck] at hcheck
+      have hparts := Bool.and_eq_true_iff.mp hcheck
+      have hrest := hparts.2
+      have hfirst :=
+        (Bool.and_eq_true_iff.mp
+          (Bool.and_eq_true_iff.mp
+            (Bool.and_eq_true_iff.mp hparts.1).1).1).1
+      rcases List.mem_cons.mp hrecord with rfl | hrecord
+      · exact hfirst
+      · exact induction _ hrest record hrecord
+
+/-- Every retained bracket in an accepted stream has passed the local range,
+strict-sign, and resolver-metadata checker. -/
+theorem record_checkInRange_of_checkRecords
+    (kind : StreamKind) (stream : Stream)
+    (hcheck : stream.checkRecords kind = true)
+    (record : BracketRecord) (hrecord : record ∈ stream.brackets) :
+    record.checkInRange kind = true := by
+  have hsequence :
+      sequenceCheck kind stream.leftBoundary.positive
+        stream.rightBoundary.positive none stream.brackets = true := by
+    simp only [checkRecords, Bool.and_eq_true] at hcheck
+    tauto
+  exact sequenceCheck_record_check kind stream.leftBoundary.positive
+    stream.rightBoundary.positive none stream.brackets hsequence record hrecord
+
+/-- Physical offset bounds extracted from the accepted stream checker. -/
+theorem record_offset_bounds_of_checkRecords
+    (kind : StreamKind) (stream : Stream)
+    (hcheck : stream.checkRecords kind = true)
+    (record : BracketRecord) (hrecord : record ∈ stream.brackets) :
+    (kind.lowerSample : ℚ) ≤ record.lowerOffset ∧
+      record.lowerOffset < record.upperOffset ∧
+      record.upperOffset ≤ (kind.upperSample : ℚ) := by
+  have hlocal := record_checkInRange_of_checkRecords kind stream hcheck
+    record hrecord
+  simp only [BracketRecord.checkInRange, Bool.and_eq_true] at hlocal
+  have hfirst := hlocal.1.1.1.1.1.1
+  have hsecond := hlocal.1.1.1.1.1.2
+  have hthird := hlocal.1.1.1.1.2
+  exact ⟨of_decide_eq_true hfirst,
+    of_decide_eq_true hsecond,
+    of_decide_eq_true hthird⟩
+
+/-- The source event stream expands to exactly one conservative cell per
+retained strict bracket, in the same order, and each corresponding bracket is
+contained in that cell.  This is the semantic link needed by the one-sided
+Turing staircase proof; multiplicity-two events retain two distinct touching
+brackets rather than asserting a double zero. -/
+theorem brackets_forall₂_expandedEventBounds
+    (kind : StreamKind) (stream : Stream)
+    (hcheck : stream.checkRecords kind = true) :
+    List.Forall₂
+      (fun record bounds =>
+        bounds.1 ≤ record.lowerOffset ∧ record.upperOffset ≤ bounds.2)
+      stream.brackets (expandedEventBounds stream.events) := by
+  have hevent : eventRecordCheck stream.brackets stream.events = true := by
+    simp only [checkRecords, Bool.and_eq_true] at hcheck
+    tauto
+  apply eventRecordCheck_expandedBounds stream.brackets stream.events hevent
+  intro record hrecord
+  exact (record_offset_bounds_of_checkRecords kind stream hcheck record hrecord).2.1
+
+/-- Every retained source event passed its local geometry and multiplicity
+check. -/
+theorem event_checkInRange_of_checkRecords
+    (kind : StreamKind) (stream : Stream)
+    (hcheck : stream.checkRecords kind = true)
+    (event : IsolationEvent) (hevent : event ∈ stream.events) :
+    event.checkInRange kind = true := by
+  have hrange : eventRangeCheck kind none stream.events = true := by
+    simp only [checkRecords, Bool.and_eq_true] at hcheck
+    tauto
+  exact eventRangeCheck_event_check kind none stream.events hrange event hevent
+
+/-- Integer sample bounds and the permitted one/two multiplicity extracted
+from an accepted source event. -/
+theorem event_sample_bounds_of_checkRecords
+    (kind : StreamKind) (stream : Stream)
+    (hcheck : stream.checkRecords kind = true)
+    (event : IsolationEvent) (hevent : event ∈ stream.events) :
+    kind.lowerSample ≤ event.leftSample ∧
+      event.leftSample < event.rightSample ∧
+      event.rightSample ≤ kind.upperSample ∧
+      (event.multiplicity = 1 ∨ event.multiplicity = 2) := by
+  have hlocal := event_checkInRange_of_checkRecords kind stream hcheck event hevent
+  simp only [IsolationEvent.checkInRange, Bool.and_eq_true] at hlocal
+  exact ⟨of_decide_eq_true hlocal.1.1.1,
+    of_decide_eq_true hlocal.1.1.2,
+    of_decide_eq_true hlocal.1.2,
+    of_decide_eq_true hlocal.2⟩
+
+/-- Every conservative cell in the multiplicity-expanded event stream stays
+inside the named source lattice range.  This is deliberately a statement
+about the event cells, not merely the narrower strict brackets they contain.
+-/
+theorem expandedEventBounds_range_of_checkRecords
+    (kind : StreamKind) (stream : Stream)
+    (hcheck : stream.checkRecords kind = true)
+    (bounds : ℚ × ℚ) (hbounds : bounds ∈ expandedEventBounds stream.events) :
+    (kind.lowerSample : ℚ) ≤ bounds.1 ∧
+      bounds.1 < bounds.2 ∧ bounds.2 ≤ (kind.upperSample : ℚ) := by
+  rw [expandedEventBounds, List.mem_flatMap] at hbounds
+  obtain ⟨event, hevent, hcell⟩ := hbounds
+  have hrange := event_sample_bounds_of_checkRecords
+    kind stream hcheck event hevent
+  have heq : bounds =
+      ((event.leftSample : ℚ), (event.rightSample : ℚ)) := by
+    exact List.eq_of_mem_replicate
+      (by simpa [IsolationEvent.expandedBounds] using hcell)
+  subst bounds
+  constructor
+  · change (kind.lowerSample : ℚ) ≤ (event.leftSample : ℚ)
+    exact_mod_cast hrange.1
+  constructor
+  · change (event.leftSample : ℚ) < (event.rightSample : ℚ)
+    exact_mod_cast hrange.2.1
+  · change (event.rightSample : ℚ) ≤ (kind.upperSample : ℚ)
+    exact_mod_cast hrange.2.2.1
+
+/-- Expanding one source cell per multiplicity slot preserves the exact
+unsigned `Nleft_int` grid weight. -/
+theorem expandedEventBounds_left_sum
+    (kind : StreamKind) (stream : Stream)
+    (hcheck : stream.checkRecords kind = true) :
+    ((expandedEventBounds stream.events).map fun bounds =>
+        bounds.1 - (kind.lowerSample : ℚ)).sum =
+      (((stream.events.map (IsolationEvent.toGrid kind)).map
+        TuringGridEvent.leftMagnitude).sum : ℚ) := by
+  have aux : ∀ events : List IsolationEvent,
+      (∀ event ∈ events, kind.lowerSample ≤ event.leftSample) →
+      ((expandedEventBounds events).map fun bounds =>
+          bounds.1 - (kind.lowerSample : ℚ)).sum =
+        (((events.map (IsolationEvent.toGrid kind)).map
+          TuringGridEvent.leftMagnitude).sum : ℚ) := by
+    intro events
+    induction events with
+    | nil => simp [expandedEventBounds]
+    | cons event events induction =>
+        intro hbounds
+        have hevent := hbounds event (by simp)
+        have htail : ∀ e ∈ events, kind.lowerSample ≤ e.leftSample := by
+          intro e he
+          exact hbounds e (by simp [he])
+        have hdiff :
+            (((event.leftSample - kind.lowerSample).toNat : Nat) : ℚ) =
+              (event.leftSample : ℚ) - (kind.lowerSample : ℚ) := by
+          have hnat :
+              (((event.leftSample - kind.lowerSample).toNat : Nat) : ℤ) =
+                event.leftSample - kind.lowerSample := by
+            rw [Int.toNat_of_nonneg (sub_nonneg.mpr hevent)]
+          exact_mod_cast hnat
+        rw [show expandedEventBounds (event :: events) =
+            event.expandedBounds ++ expandedEventBounds events by
+          rfl]
+        simp only [List.map_append, List.sum_append,
+          IsolationEvent.expandedBounds, List.map_replicate,
+          List.sum_replicate, List.map_cons, List.sum_cons]
+        rw [induction htail]
+        unfold IsolationEvent.toGrid TuringGridEvent.leftMagnitude
+        simp only [nsmul_eq_mul, Nat.cast_add, Nat.cast_mul]
+        rw [hdiff]
+  apply aux stream.events
+  intro event hevent
+  exact (event_sample_bounds_of_checkRecords kind stream hcheck event hevent).1
+
+/-- Expanding one source cell per multiplicity slot preserves the exact
+unsigned `Nright_int` grid weight. -/
+theorem expandedEventBounds_right_sum
+    (kind : StreamKind) (stream : Stream)
+    (hcheck : stream.checkRecords kind = true) :
+    ((expandedEventBounds stream.events).map fun bounds =>
+        (kind.upperSample : ℚ) - bounds.2).sum =
+      (((stream.events.map (IsolationEvent.toGrid kind)).map
+        (TuringGridEvent.rightMagnitude kind.spanSteps)).sum : ℚ) := by
+  have aux : ∀ events : List IsolationEvent,
+      (∀ event ∈ events,
+        kind.lowerSample ≤ event.leftSample ∧
+          event.leftSample < event.rightSample ∧
+          event.rightSample ≤ kind.upperSample) →
+      ((expandedEventBounds events).map fun bounds =>
+          (kind.upperSample : ℚ) - bounds.2).sum =
+        (((events.map (IsolationEvent.toGrid kind)).map
+          (TuringGridEvent.rightMagnitude kind.spanSteps)).sum : ℚ) := by
+    intro events
+    induction events with
+    | nil => simp [expandedEventBounds]
+    | cons event events induction =>
+        intro hbounds
+        have hevent := hbounds event (by simp)
+        have htail : ∀ e ∈ events,
+            kind.lowerSample ≤ e.leftSample ∧
+              e.leftSample < e.rightSample ∧
+              e.rightSample ≤ kind.upperSample := by
+          intro e he
+          exact hbounds e (by simp [he])
+        have hdiff :
+            (((kind.upperSample - event.rightSample).toNat : Nat) : ℚ) =
+              (kind.upperSample : ℚ) - (event.rightSample : ℚ) := by
+          have hnat :
+              (((kind.upperSample - event.rightSample).toNat : Nat) : ℤ) =
+                kind.upperSample - event.rightSample := by
+            rw [Int.toNat_of_nonneg (sub_nonneg.mpr hevent.2.2)]
+          exact_mod_cast hnat
+        have htoGrid :
+            kind.spanSteps -
+                (IsolationEvent.toGrid kind event).rightStep =
+              (kind.upperSample - event.rightSample).toNat := by
+          unfold IsolationEvent.toGrid StreamKind.spanSteps
+          have hstepLe :
+              (event.rightSample - kind.lowerSample).toNat ≤
+                (kind.upperSample - kind.lowerSample).toNat :=
+            Int.toNat_le_toNat (by omega)
+          apply Int.ofNat_inj.mp
+          rw [Int.ofNat_sub hstepLe,
+            Int.toNat_of_nonneg (by omega : 0 ≤
+              kind.upperSample - kind.lowerSample),
+            Int.toNat_of_nonneg (by omega : 0 ≤
+              event.rightSample - kind.lowerSample),
+            Int.toNat_of_nonneg (by omega : 0 ≤
+              kind.upperSample - event.rightSample)]
+          ring
+        have hgridCast :
+            (((kind.spanSteps -
+              (event.rightSample - kind.lowerSample).toNat : Nat) : ℚ)) =
+              (kind.upperSample : ℚ) - (event.rightSample : ℚ) := by
+          rw [show kind.spanSteps -
+              (event.rightSample - kind.lowerSample).toNat =
+                (kind.upperSample - event.rightSample).toNat by
+            simpa [IsolationEvent.toGrid] using htoGrid,
+            hdiff]
+        rw [show expandedEventBounds (event :: events) =
+            event.expandedBounds ++ expandedEventBounds events by
+          rfl]
+        simp only [List.map_append, List.sum_append,
+          IsolationEvent.expandedBounds, List.map_replicate,
+          List.sum_replicate, List.map_cons, List.sum_cons]
+        rw [induction htail]
+        unfold TuringGridEvent.rightMagnitude
+        simp only [nsmul_eq_mul, Nat.cast_add, Nat.cast_mul,
+          IsolationEvent.toGrid]
+        rw [hgridCast]
+  apply aux stream.events
+  intro event hevent
+  have hbounds := event_sample_bounds_of_checkRecords kind stream hcheck event hevent
+  exact ⟨hbounds.1, hbounds.2.1, hbounds.2.2.1⟩
 
 end Stream
 
@@ -529,6 +945,17 @@ theorem EndpointRealization.mainFamilyEncloses
   have hrecord := realization.main.2.2
     (artifact.main.brackets.get i) (List.get_mem artifact.main.brackets i)
   exact hrecord
+
+/-- The record-level endpoint interpretation supplies the corresponding
+touching-family interpretation for any named stream. -/
+theorem Stream.EnclosesEndpointRecords.familyEncloses
+    {artifact : BlockArtifact} {kind : StreamKind} {stream : Stream}
+    {f : ℝ → ℝ}
+    (realization : stream.EnclosesEndpointRecords artifact kind f) :
+    ∀ i, (artifact.bracketFamily stream).entries i |>.EnclosesEndpoints f := by
+  intro i
+  exact realization.2.2 (stream.brackets.get i)
+    (List.get_mem stream.brackets i)
 
 /-- Convenience composition retaining the full physical-endpoint realization
 as the visible upstream obligation. -/

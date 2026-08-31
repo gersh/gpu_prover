@@ -29,6 +29,42 @@ theorem sourceErrorBudget_eq :
   norm_num [SincInterpolationCertificate.sourceInterpolationError,
     PlattLemmaC3.sourceInterpolationBudget]
 
+/-- The analytic half of Appendix C, with all finite interval evaluation
+removed from its statement.
+
+`sampleValue` is the exact expression denoted by the computed lattice
+samples, while `target` is the function wanted at the interpolation query.
+For the usual Platt application both are the same windowed Hardy-Z function;
+keeping them distinct permits a preceding Riemann--Siegel approximation
+bridge without forcing that theorem into the compiled finite checker. -/
+theorem analyticRemainder_of_appendixC
+    (certificate : SincInterpolationCertificate.Certificate)
+    (sampleValue target W : ℝ → ℝ)
+    (hcheck : certificate.check = true)
+    {full weissBound : ℝ}
+    (hc3 : PlattLemmaC3.HoldsAt W certificate.queryOrdinate
+      PlattLemmaC3.sourceA PlattLemmaC3.sourceH PlattLemmaC3.sourceNs)
+    (hweiss : |target certificate.queryOrdinate - full| ≤ weissBound)
+    (hdecomposition :
+      full = certificate.exactSum sampleValue certificate.rows +
+        (∑' n : ℤ, PlattLemmaC3.tailTerm W certificate.queryOrdinate
+          PlattLemmaC3.sourceA PlattLemmaC3.sourceNs n))
+    (hbudget :
+      weissBound + PlattLemmaC3.publishedTailBound certificate.queryOrdinate
+          PlattLemmaC3.sourceA PlattLemmaC3.sourceH PlattLemmaC3.sourceNs ≤
+        (PlattLemmaC3.sourceInterpolationBudget : ℝ)) :
+    certificate.AnalyticRemainder sampleValue target := by
+  have hvalid := SincInterpolationCertificate.Certificate.check_eq_true.mp hcheck
+  refine { totalInterpolationError := ?_ }
+  have htotal :
+      |target certificate.queryOrdinate -
+          certificate.exactSum sampleValue certificate.rows| ≤
+        (PlattLemmaC3.sourceInterpolationBudget : ℝ) :=
+    PlattLemmaC3.interpolation_error_le_sourceBudget
+      hc3 hweiss hdecomposition hbudget
+  rw [hvalid.2.2.1, sourceErrorBudget_eq]
+  exact htotal
+
 /-- Construct the finite checker's analytic realization from separate
 Appendix C.1 and corrected-C.3 evidence.
 
@@ -63,19 +99,13 @@ theorem realization_of_appendixC
           PlattLemmaC3.sourceA PlattLemmaC3.sourceH PlattLemmaC3.sourceNs ≤
         (PlattLemmaC3.sourceInterpolationBudget : ℝ)) :
     certificate.Realization function := by
-  have hvalid := SincInterpolationCertificate.Certificate.check_eq_true.mp hcheck
-  refine
-    { sample := hsample
-      gaussian := hgaussian
-      sinc := hsinc
-      totalInterpolationError := ?_ }
-  have htotal :
-      |function certificate.queryOrdinate -
-          certificate.exactSum function certificate.rows| ≤
-        (PlattLemmaC3.sourceInterpolationBudget : ℝ) :=
-    PlattLemmaC3.interpolation_error_le_sourceBudget
-      hc3 hweiss hdecomposition hbudget
-  rw [hvalid.2.2.1, sourceErrorBudget_eq]
-  exact htotal
+  let analytic := analyticRemainder_of_appendixC certificate
+    function function W hcheck hc3 hweiss hdecomposition hbudget
+  exact {
+    sample := hsample
+    gaussian := hgaussian
+    sinc := hsinc
+    totalInterpolationError := analytic.totalInterpolationError
+  }
 
 end SparkInterval.Zeta.PlattAppendixCBridge

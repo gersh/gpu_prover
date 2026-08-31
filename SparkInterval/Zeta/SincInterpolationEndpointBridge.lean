@@ -80,19 +80,31 @@ structure Realization (certificate : Certificate) (function : ℝ → ℝ) : Pro
   lower : certificate.lower.Realization function
   upper : certificate.upper.Realization function
 
-/-- Successful checking turns the two interpolation theorems into exactly the
-endpoint-enclosure contract consumed by `RationalBracket`. -/
-theorem enclosesEndpoints (certificate : Certificate)
-    (function : ℝ → ℝ) (hcheck : certificate.check = true)
-    (realization : certificate.Realization function) :
-    certificate.bracket.EnclosesEndpoints function := by
+/-- Finite/analytic split for two endpoint evaluations.  The compiled source
+owns the two finite realizations; Appendix C owns the two remainders. -/
+structure SplitRealization (certificate : Certificate)
+    (sampleValue target : ℝ → ℝ) : Prop where
+  lowerFinite : certificate.lower.FiniteRealization sampleValue
+  upperFinite : certificate.upper.FiniteRealization sampleValue
+  lowerAnalytic : certificate.lower.AnalyticRemainder sampleValue target
+  upperAnalytic : certificate.upper.AnalyticRemainder sampleValue target
+
+/-- The split form reaches exactly the existing rational-bracket endpoint
+contract, without asking the compiled computation to identify its finite
+sample expression with the target function. -/
+theorem enclosesEndpoints_of_split (certificate : Certificate)
+    (sampleValue target : ℝ → ℝ) (hcheck : certificate.check = true)
+    (realization : certificate.SplitRealization sampleValue target) :
+    certificate.bracket.EnclosesEndpoints target := by
   have hvalid := certificate.check_eq_true.mp hcheck
-  have hlower := certificate.lower.output_contains function
+  have hlower := certificate.lower.output_contains_of_split
+    sampleValue target
     (SincInterpolationCertificate.Certificate.check_eq_true.mpr hvalid.2.1)
-    realization.lower
-  have hupper := certificate.upper.output_contains function
+    realization.lowerFinite realization.lowerAnalytic
+  have hupper := certificate.upper.output_contains_of_split
+    sampleValue target
     (SincInterpolationCertificate.Certificate.check_eq_true.mpr hvalid.2.2.1)
-    realization.upper
+    realization.upperFinite realization.upperAnalytic
   constructor
   · rw [← hvalid.2.2.2.2.2.1]
     simpa [SincInterpolationCertificate.Certificate.queryOrdinate,
@@ -100,6 +112,19 @@ theorem enclosesEndpoints (certificate : Certificate)
   · rw [← hvalid.2.2.2.2.2.2]
     simpa [SincInterpolationCertificate.Certificate.queryOrdinate,
       hvalid.2.2.2.2.1] using hupper
+
+/-- Successful checking turns the two interpolation theorems into exactly the
+endpoint-enclosure contract consumed by `RationalBracket`. -/
+theorem enclosesEndpoints (certificate : Certificate)
+    (function : ℝ → ℝ) (hcheck : certificate.check = true)
+    (realization : certificate.Realization function) :
+    certificate.bracket.EnclosesEndpoints function :=
+  certificate.enclosesEndpoints_of_split function function hcheck {
+    lowerFinite := realization.lower.toFinite
+    upperFinite := realization.upper.toFinite
+    lowerAnalytic := realization.lower.toAnalyticRemainder
+    upperAnalytic := realization.upper.toAnalyticRemainder
+  }
 
 /-- Continuity plus a checked pair of interpolated endpoint signs produces a
 real root in the exact rational bracket. -/

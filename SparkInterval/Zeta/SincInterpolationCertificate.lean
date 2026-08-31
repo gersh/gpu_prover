@@ -268,6 +268,85 @@ structure Realization (certificate : Certificate) (function : ℝ → ℝ) : Pro
       certificate.exactSum function certificate.rows| ≤
     (certificate.interpolationError : ℝ)
 
+/-- Finite evaluator meaning, separated from the Appendix-C remainder.
+
+`sampleValue` is the exact expression denoted by the source sample producer;
+it need not yet be identified with the target function.  Gaussian and sinc
+containment are executable transcendental-certificate obligations, not a
+statement about zeta. -/
+structure FiniteRealization (certificate : Certificate)
+    (sampleValue : ℝ → ℝ) : Prop where
+  sample : ∀ row ∈ certificate.rows,
+    row.sample.ContainsReal (sampleValue (certificate.sampleOrdinate row))
+  gaussian : ∀ row ∈ certificate.rows,
+    row.gaussian.ContainsReal
+      (SincInterpolationCertificate.gaussian (row.distance : ℝ)
+        (certificate.gaussianH : ℝ))
+  sinc : ∀ row ∈ certificate.rows,
+    row.sinc.ContainsReal
+      (normalizedSinc (row.distance : ℝ) (certificate.spacing : ℝ))
+
+/-- Genuinely analytic interpolation input.  It relates the desired target at
+the query to the exact finite sum of the source expression.  In production
+this is precisely where Weiss/non-bandlimited error and the corrected C.3
+tail enter; no interval arithmetic or compiled-code claim belongs here. -/
+structure AnalyticRemainder (certificate : Certificate)
+    (sampleValue target : ℝ → ℝ) : Prop where
+  totalInterpolationError : |target certificate.queryOrdinate -
+      certificate.exactSum sampleValue certificate.rows| ≤
+    (certificate.interpolationError : ℝ)
+
+theorem Realization.toFinite {certificate : Certificate} {function : ℝ → ℝ}
+    (realization : certificate.Realization function) :
+    certificate.FiniteRealization function where
+  sample := realization.sample
+  gaussian := realization.gaussian
+  sinc := realization.sinc
+
+theorem Realization.toAnalyticRemainder
+    {certificate : Certificate} {function : ℝ → ℝ}
+    (realization : certificate.Realization function) :
+    certificate.AnalyticRemainder function function where
+  totalInterpolationError := realization.totalInterpolationError
+
+/-- Checked row products use only the finite evaluator realization. -/
+theorem row_contains_finite (certificate : Certificate)
+    (sampleValue : ℝ → ℝ)
+    (realization : certificate.FiniteRealization sampleValue)
+    {row : Row} (hrow : row ∈ certificate.rows)
+    {slot : ℕ} (hvalid : certificate.RowValidAt slot row) :
+    row.term.ContainsReal (certificate.rowValue sampleValue row) := by
+  rw [hvalid.2.2.2.2.2.2]
+  exact RatInterval.mul_containsReal
+    (RatInterval.mul_containsReal
+      (realization.sample row hrow)
+      (realization.gaussian row hrow))
+    (realization.sinc row hrow)
+
+/-- The exact 140-row fold is wholly finite.  No Appendix-C or zeta premise
+is used by this induction. -/
+theorem evaluateRows_contains_finite (certificate : Certificate)
+    (sampleValue : ℝ → ℝ)
+    (realization : certificate.FiniteRealization sampleValue)
+    {slot : ℕ} {rows : List Row}
+    (hsub : ∀ row ∈ rows, row ∈ certificate.rows)
+    (hvalid : certificate.RowsValidFrom slot rows) :
+    (evaluateRows rows).ContainsReal
+      (certificate.exactSum sampleValue rows) := by
+  induction rows generalizing slot with
+  | nil =>
+      simpa [evaluateRows, exactSum] using RatInterval.point_containsReal 0
+  | cons row rows ih =>
+      obtain ⟨hrowValid, hrowsValid⟩ := hvalid
+      have hrowMember : row ∈ certificate.rows := hsub row (by simp)
+      have htailSub : ∀ tailRow ∈ rows, tailRow ∈ certificate.rows := by
+        intro tailRow htailRow
+        exact hsub tailRow (by simp [htailRow])
+      exact RatInterval.add_containsReal
+        (certificate.row_contains_finite sampleValue realization
+          hrowMember hrowValid)
+        (ih htailSub hrowsValid)
+
 /-- Checked row products enclose their mathematical values. -/
 theorem row_contains (certificate : Certificate) (function : ℝ → ℝ)
     (realization : certificate.Realization function)
@@ -318,23 +397,70 @@ theorem widen_contains_of_abs_sub_le {value target : ℝ}
   rw [show target = value + (target - value) by ring]
   exact hadd
 
+/-- Purely finite stationary-evaluator theorem.  A successful source check
+and the finite row realization show that the emitted output contains both
+ends of the explicit ball around the exact 140-term sum.  Appendix C is not
+used here: it is precisely the later analytic theorem that identifies this
+finite ball with a ball around the desired Hardy-Z value. -/
+theorem output_contains_finite_ball (certificate : Certificate)
+    (sampleValue : ℝ → ℝ) (hcheck : certificate.check = true)
+    (finite : certificate.FiniteRealization sampleValue) :
+    certificate.output.ContainsReal
+        (certificate.exactSum sampleValue certificate.rows -
+          (certificate.interpolationError : ℝ)) ∧
+      certificate.output.ContainsReal
+        (certificate.exactSum sampleValue certificate.rows +
+          (certificate.interpolationError : ℝ)) := by
+  have hvalid := certificate.check_eq_true.mp hcheck
+  obtain ⟨_hspacing, _hH, hinterpolationError, _hlength, hrows, hsum,
+    houtput⟩ := hvalid
+  have hfinite : certificate.finiteSum.ContainsReal
+      (certificate.exactSum sampleValue certificate.rows) := by
+    rw [hsum]
+    exact certificate.evaluateRows_contains_finite sampleValue finite
+      (fun _ h ↦ h) hrows
+  have herror : (0 : ℝ) ≤ (certificate.interpolationError : ℝ) := by
+    rw [hinterpolationError]
+    exact_mod_cast sourceInterpolationError_nonneg
+  rw [houtput]
+  constructor
+  · apply widen_contains_of_abs_sub_le hfinite
+    rw [sub_sub_cancel_left, abs_neg, abs_of_nonneg herror]
+  · apply widen_contains_of_abs_sub_le hfinite
+    rw [add_sub_cancel_left, abs_of_nonneg herror]
+
+/-- Split interpolation theorem used by a compiled source evaluator.
+
+The finite certificate proves containment of the exact 140-term sum of
+`sampleValue`; the sole analytic input transports that sum to `target` at the
+query.  In particular, a compiler proof never has to assert that its finite
+expression is definitionally equal to Mathlib's zeta function. -/
+theorem output_contains_of_split (certificate : Certificate)
+    (sampleValue target : ℝ → ℝ)
+    (hcheck : certificate.check = true)
+    (finite : certificate.FiniteRealization sampleValue)
+    (analytic : certificate.AnalyticRemainder sampleValue target) :
+    certificate.output.ContainsReal (target certificate.queryOrdinate) := by
+  have hvalid := certificate.check_eq_true.mp hcheck
+  obtain ⟨_hspacing, _hH, _htail, _hlength, hrows, hsum, houtput⟩ := hvalid
+  have hfinite : certificate.finiteSum.ContainsReal
+      (certificate.exactSum sampleValue certificate.rows) := by
+    rw [hsum]
+    exact certificate.evaluateRows_contains_finite sampleValue finite
+      (fun _ h ↦ h) hrows
+  rw [houtput]
+  exact widen_contains_of_abs_sub_le hfinite
+    analytic.totalInterpolationError
+
 /-- Main certificate theorem: successful exact checking plus the visibly
 separate analytic realization imply that the emitted interval contains the
 true interpolated value. -/
 theorem output_contains (certificate : Certificate)
     (function : ℝ → ℝ) (hcheck : certificate.check = true)
     (realization : certificate.Realization function) :
-    certificate.output.ContainsReal (function certificate.queryOrdinate) := by
-  have hvalid := certificate.check_eq_true.mp hcheck
-  obtain ⟨_hspacing, _hH, _htail, _hlength, hrows, hsum, houtput⟩ := hvalid
-  have hfinite : certificate.finiteSum.ContainsReal
-      (certificate.exactSum function certificate.rows) := by
-    rw [hsum]
-    exact certificate.evaluateRows_contains function realization
-      (fun _ h ↦ h) hrows
-  rw [houtput]
-  exact widen_contains_of_abs_sub_le hfinite
-    realization.totalInterpolationError
+    certificate.output.ContainsReal (function certificate.queryOrdinate) :=
+  certificate.output_contains_of_split function function hcheck
+    realization.toFinite realization.toAnalyticRemainder
 
 end Certificate
 
