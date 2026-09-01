@@ -99,6 +99,7 @@ Then the rest:
 - [The Phala TDX pipeline itself](../attestation/phala/README.md)
 - [First Phala run: history and pitfalls](PHALA_FIRST_RUN.md)
 - [CompCert artifacts under TDX](COMPCERT_ARTIFACT_UNDER_TDX.md)
+- [Exact CompCert receipt bridge](EXACT_COMPCERT_RECEIPT_BRIDGE.md)
 - [Superseded: the CompCert run ledger](COMPCERT_RUN_LEDGER.md)
 
 ## Algorithm and campaign notes
