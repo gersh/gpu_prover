@@ -19,13 +19,13 @@
     },
     {
       "path": "gpu/include/sparkinterval/tg_platt_dd_accumulator.hpp",
-      "bytes": 4618,
-      "sha256": "daeda46237183b9de7ddc7b382c47791bcfaf94483fd0eaaaa2f8449f2d43578"
+      "bytes": 5848,
+      "sha256": "5e80607d986cc79b4d1992ecab8e3ae492d4e7b80f473f8db99bb657555f193b"
     },
     {
       "path": "gpu/include/sparkinterval/tg_platt_dd_transform.hpp",
-      "bytes": 10208,
-      "sha256": "ec01f73a0e9b865a06416e97a048607802347304cc3422a53780816d5719512b"
+      "bytes": 14309,
+      "sha256": "1ed98dcd8836eb7f09c56ba36a79565cd1a4701549980391bc1541eff3630202"
     },
     {
       "path": "gpu/include/sparkinterval/tg_platt_event_scan.hpp",
@@ -54,13 +54,13 @@
     },
     {
       "path": "gpu/platform/h100/h100_tg_platt_windowed_core.cu",
-      "bytes": 160184,
-      "sha256": "8be2e0d27204018b6864fe76a3530fb091698948704ab43c996b984d9e788253"
+      "bytes": 180014,
+      "sha256": "986d737e04d58e4bee6eb6534e2050792ea852d1198424b647d2cf958b31f327"
     },
     {
       "path": "gpu/platform/h100/h100_tg_platt_windowed_dd_disk_semantic.cu",
-      "bytes": 124556,
-      "sha256": "27114981df78aa600a7effddf731950464d57694ea116bfa346201053ce061f3"
+      "bytes": 137975,
+      "sha256": "f80f24d79378630379710ea1596c3f638c980cb1e586bf6421acd2b860cbcc5a"
     },
     {
       "path": "gpu/platform/h100/h100_tg_platt_windowed_disk_semantic.cu",

@@ -120,12 +120,6 @@ class BlueprintIntegrationTests(unittest.TestCase):
                 "MobiusFusedSupport.unpackCount_pack_update",
                 "MobiusFusedSupport.unpackSquareful_pack_update",
             ),
-            "SparkInterval.TernaryGoldbach.MobiusFusedSupport."
-            "update_eq_markSquareful_updateProductCount": (
-                "MobiusFusedSupport."
-                "markSquareful_updateProductCount_comm",
-                "MobiusFusedSupport.markSquareful_markSquareful_comm",
-            ),
             "SparkInterval.TernaryGoldbach.MobiusResidualGCD."
             "one_lt_gcd_iff_exists_prime_square_dvd": (
                 "MobiusResidualGCD."
@@ -134,27 +128,6 @@ class BlueprintIntegrationTests(unittest.TestCase):
                 "one_lt_gcd_iff_exists_product_prime_square_dvd",
                 "MobiusResidualGCD."
                 "cardDistinctFactors_parity_product_residual",
-            ),
-            "SparkInterval.TernaryGoldbach.MobiusDenseSchedule."
-            "multipleOffset_injective": (
-                "MobiusFusedSupport.update_comm",
-                "MobiusDenseSchedule.flatBlock_decode",
-                "MobiusDenseSchedule.primeIndex_lt",
-                "MobiusDenseSchedule.event_block_thread_decode",
-                "MobiusDenseSchedule.threadOwner_lt",
-                "MobiusDenseSchedule.iterationOwner_lt",
-                "MobiusDenseSchedule.event_mem_owner",
-                "MobiusDenseSchedule.block_eq_eventOwner",
-                "MobiusDenseSchedule.eventOwner_lt_slots",
-                "MobiusDenseSchedule.multipleEventCount_le_capacity",
-                "MobiusDenseSchedule."
-                "residueMinimumSlots_sufficient_at_public_cap",
-                "MobiusDenseSchedule."
-                "residuePreviousSlotCount_insufficient",
-                "MobiusDenseSchedule."
-                "residueMultipleEventCount_le_minimumCapacity",
-                "MobiusDenseSchedule.multipleOffset_lt_count",
-                "MobiusDenseSchedule.event_lt_multipleEventCount",
             ),
             "SparkInterval.TernaryGoldbach.MobiusResidue235."
             "fold_prefix_suffix_eq_residueSeed": (

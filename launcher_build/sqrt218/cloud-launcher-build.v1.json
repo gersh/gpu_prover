@@ -166,7 +166,7 @@
     "symbol.table": "commands/symbol_table.stdout"
   },
   "kind": "sparkinterval.sqrt218-cloud-launcher-build.v1",
-  "manifest_sha256": "fc4cdac2d81d66b40e453059b738073f771a9f77fde932e2e9855d49ea7f6e1d",
+  "manifest_sha256": "cf4897ee9b804cc862326df259a0816b54a96b0974b5d68603ff72003c9cd809",
   "schema_version": 1,
   "source_inputs": [
     {
@@ -211,8 +211,8 @@
     },
     {
       "path": "tg_verifier/campaign_io.py",
-      "sha256": "43d1fc2dbab398e906755a03d7abcc3fec514a73eeab4ab69871e6d40c566413",
-      "size_bytes": 15435
+      "sha256": "5640d098144a0c855cfad08543df9355327559186a292c42218c16d6b3d18e06",
+      "size_bytes": 24080
     },
     {
       "path": "tg_verifier/sqrt218_launcher_build.py",

@@ -137,8 +137,8 @@ class PT21DDTile9SloppyRootSourceTests(unittest.TestCase):
                 "d1d0b8591c7c4692008109073ae7b7d15"
             ),
             "tile9_sloppy_root_kernel_resources_qualification()": (
-                "9b37e6423aec20d2e12881d791642e4a"
-                "a7bfb4f96fbf22dce7f2ecd54958eac3"
+                "d1fc1f74df19758cfe28607682b56a39"
+                "4e0d01baf622031fd867c75c91c228c0"
             ),
         }
         for needle, expected_sha256 in pinned_bodies.items():

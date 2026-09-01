@@ -125,7 +125,7 @@
     "vst.rocqchk_stdout": "retained/rocqchk.stdout"
   },
   "kind": "sparkinterval.sqrt218-cloud-proof-build-lane.v1",
-  "manifest_sha256": "c56b43b643e924cb6bb26667a9737350d92deb86dd2cbba691198e5bc765edee",
+  "manifest_sha256": "70d9936f391251a5195863ed7165958f02d5781fee7497adea126c0a9449748e",
   "pipeline": {
     "entry_symbol": "tg_sq218_verify_snapshot_v2",
     "ordered_steps": [
@@ -223,8 +223,8 @@
     },
     {
       "path": "tg_verifier/campaign_io.py",
-      "sha256": "43d1fc2dbab398e906755a03d7abcc3fec514a73eeab4ab69871e6d40c566413",
-      "size_bytes": 15435
+      "sha256": "5640d098144a0c855cfad08543df9355327559186a292c42218c16d6b3d18e06",
+      "size_bytes": 24080
     },
     {
       "path": "tg_verifier/sqrt218_proof_build.py",

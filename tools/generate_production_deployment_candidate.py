@@ -37,6 +37,8 @@ DEPLOYMENT_DEFINITIONS = {
     "ch25PsiLemma92ProductionV1": "ch25PsiLemma92ProductionDeployment",
     "ramareZunigaLemma62ProductionV1":
         "ramareZunigaLemma62ProductionDeployment",
+    "ramareProductionFoldsProductionV1":
+        "ramareProductionFoldsProductionDeployment",
     "helfgottProp1224ProductionV1":
         "helfgottProp1224ProductionDeployment",
     "ch25A7BoundaryProductionV1": "ch25A7BoundaryProductionDeployment",

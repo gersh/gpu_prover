@@ -273,6 +273,7 @@ class GeneratorAgreementTests(unittest.TestCase):
         pin_text = LEAN_PIN.read_text(encoding="utf-8")
         block = pin_text[
             pin_text.index("ch25A7BoundaryPhalaProd5TamperedKeyV1 =>"):
+            pin_text.index("plattStrongerRangeLivePhalaV1 =>")
         ]
         self.assertIn("attestationAuthority := false", block)
         self.assertNotIn("attestationAuthority := true", block)
@@ -292,8 +293,8 @@ class GeneratorAgreementTests(unittest.TestCase):
             pin_text,
             re.MULTILINE,
         )
-        self.assertEqual(assignments.count("true"), 2, assignments)
-        self.assertEqual(assignments.count("false"), 2, assignments)
+        self.assertEqual(assignments.count("true"), 3, assignments)
+        self.assertEqual(assignments.count("false"), 3, assignments)
 
     def test_the_lean_run_test_uses_the_generated_names(self) -> None:
         text = LEAN_RUN_TEST.read_text(encoding="utf-8")

@@ -47,7 +47,7 @@ class MemorySafeBuildTest(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         modules = completed.stdout.splitlines()
         self.assertEqual(modules[-1], safe_build.COMPACT_ROOT_MODULE)
-        self.assertEqual(len(modules), 123)
+        self.assertEqual(len(modules), 231)
         for forbidden in (
             "SparkInterval.Execution.RegisteredAlgorithm",
             "SparkInterval.Execution.RunCertificate",

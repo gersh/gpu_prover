@@ -38,6 +38,8 @@ PHALA_MODULES = frozenset(
         "SparkInterval.Execution.PhalaTdxAttestation",
         "SparkInterval.Execution.PhalaTdxOperationalAttestation",
         "SparkInterval.Execution.PhalaTdxCampaignCertificate",
+        "SparkInterval.Execution.PhalaTdxOutcomeSplit",
+        "SparkInterval.Execution.PhalaTdxLiveCampaignEvidence",
         "SparkInterval.Execution.PhalaTdxA7BoundaryCertificate",
         "SparkInterval.Execution.PhalaTdxProd5Evidence",
         # The leancompcert seg campaign is a Phala TDX consumer: it imports the
@@ -47,6 +49,7 @@ PHALA_MODULES = frozenset(
         "SparkInterval.Execution.LeanCompCertSegCampaign",
         "SparkInterval.Tests.PhalaTdxDryRunTest",
         "SparkInterval.Tests.PhalaTdxProd5RunTest",
+        "SparkInterval.Tests.PhalaTdxLiveCampaignRunTest",
         "SparkInterval.Tests.PhalaTdxSegEvidenceTest",
     }
 )

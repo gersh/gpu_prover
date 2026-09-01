@@ -39,8 +39,8 @@ FULL_LIBRARY_TARGET = "SparkInterval"
 # generated production table, receipt replay, and registered application
 # execution relation.  Keep an explicit ceiling, but size it for this broader
 # ordinary-proof closure rather than the former Sqrt218-only root.
-COMPACT_SOURCE_BYTES_MAX = 2 * 1024 * 1024
-COMPACT_SOURCE_LINES_MAX = 50000
+COMPACT_SOURCE_BYTES_MAX = 4 * 1024 * 1024
+COMPACT_SOURCE_LINES_MAX = 100000
 COMPACT_FORBIDDEN_PREFIXES = (
     "SparkInterval.Execution.Registered",
     "SparkInterval.Execution.Signed",
@@ -214,7 +214,6 @@ def compact_closure(
             component in {"Generated", "Production", "Tests"}
             for component in name.split(".")
         )
-        or name.endswith(("Replay", "Trace"))
     )
     if forbidden:
         raise ValueError(

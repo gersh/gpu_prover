@@ -45,8 +45,8 @@ PINNED_MEASURED_MODULES = {
     "verify_measured_runner_transcript.py": "0f8413c469193d196df139cba8af1a677d46f030d04d7c0745c949ef2fcd15b0",
     "measured_runner.py": "293b54e11d2f5b904ef8cd97b6eabdb569682c1d3e701de1ce1220178234ce57",
     "create_run_bundle.py": "efb00c569b13f97a42e663aa8591bf53a30b1995cabb65559fa327ec812d611a",
-    "tg_verifier/campaign_io.py": "43d1fc2dbab398e906755a03d7abcc3fec514a73eeab4ab69871e6d40c566413",
-    "tg_verifier/goldbach_gpu_campaign.py": "5d9f92228f6aa58cc7ab9975b988200dbda1f932294f4dcb4983b7634aea20c2",
+    "tg_verifier/campaign_io.py": "5640d098144a0c855cfad08543df9355327559186a292c42218c16d6b3d18e06",
+    "tg_verifier/goldbach_gpu_campaign.py": "6ccc05fce326f6c12adeee7296ef3371c234a4bd5b63d400a2712c6e657c7c2a",
     "tg_verifier/goldbach_build_admission.py": "f0435eeed819ffcae72769afb4867fa51fb4f9e7db1b59e624ddc7fcd13b6678",
 }
 _module_repository = Path(__file__).resolve().parents[1]

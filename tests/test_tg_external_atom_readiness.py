@@ -208,7 +208,7 @@ class ExternalAtomReadinessTests(unittest.TestCase):
             REPOSITORY_ROOT
             / self.report["global_trust_state"]["trusted_compute_registry_file"]
         ).read_text(encoding="utf-8")
-        self.assertEqual(pins.count("Option ReviewedProductionDeployment := none"), 12)
+        self.assertEqual(pins.count("Option ReviewedProductionDeployment := none"), 13)
         self.assertIn(
             "def importedTrustedComputeRuns : List TrustedComputeEvidence := []",
             registry,

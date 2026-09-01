@@ -68,6 +68,7 @@ REGISTERED_INVOCATIONS = (
     "goldbach10Pow27ProductionV1",
     "helfgottSqrt218ProductionV1",
     "helfgottSqrt218FixedProductionV2",
+    "ramareProductionFoldsProductionV1",
     "plattStrongerRangeLiveProductionV1",
 )
 SQRT218_FIXED_V2_INVOCATION = "helfgottSqrt218FixedProductionV2"
@@ -975,6 +976,47 @@ def registered_invocation_expected(
             "target": "azure_sevsnp_cpu",
             "trust": "azure_sevsnp_confidential_compute",
         }
+    elif invocation == "ramareProductionFoldsProductionV1":
+        definition = (
+            "sparkinterval.registered-algorithm.v1\n"
+            "name=ternary-goldbach-ramare-production-folds\n"
+            "producer=reference/tg_ramare_production_folds.cpp\n"
+            "semantics=signed-fixed-point-interval-folds-with-exact-integer-guards\n"
+            "first-mertens-range=[144913,100000000]\n"
+            "lemma71-range=[1,100000000]\n"
+            "mstar-range=[2,140000000]\n"
+            "scales=2^48-first-mertens,2^32-lemma71,2^96-mstar-product\n"
+            "output=false-or-true-with-finite-fold-evidence"
+        )
+        input_text = (
+            '{"campaign":"ramare-production-folds-v1",'
+            '"first_mertens_limit":100000000,"lemma71_limit":100000000,'
+            '"mstar_limit":140000000}'
+        )
+        parameters = (
+            '{"first_mertens_scale_bits":48,"lemma71_scale_bits":32,'
+            '"mstar_product_scale_bits":96,'
+            '"replay":"independent-two-pass",'
+            '"row_domain":"sparkinterval.tg.ramare-production-fold-rows.v1"}'
+        )
+        domain = (
+            '{"claim":"ramare-production-folds-source",'
+            '"first_mertens_anchor_denominator":10000,'
+            '"first_mertens_anchor_numerator":4,'
+            '"first_mertens_lower":144913,"first_mertens_upper":100000000,'
+            '"lemma71_limits":[462848,1000000,10000000,100000000],'
+            '"lemma71_numerators":[374,422,579,762],'
+            '"mstar_lower":2,"mstar_upper":140000000,'
+            '"seam_denominator":1000,"seam_numerator":5}'
+        )
+        algorithm_id = (
+            "sparkinterval.ternary-goldbach.ramare-production-folds.v1"
+        )
+        result = "true"
+        deployment = {
+            "target": "azure_sevsnp_cpu",
+            "trust": "azure_sevsnp_confidential_compute",
+        }
     elif invocation == "plattStrongerRangeLiveProductionV1":
         definition = (
             "sparkinterval.registered-algorithm.v1\n"
@@ -1062,6 +1104,8 @@ def registered_invocation_backend(invocation: str) -> str | None:
     if invocation == "helfgottSqrt218ProductionV1":
         return "azure_sevsnp_cpu"
     if invocation == SQRT218_FIXED_V2_INVOCATION:
+        return "azure_sevsnp_cpu"
+    if invocation == "ramareProductionFoldsProductionV1":
         return "azure_sevsnp_cpu"
     if invocation == "plattStrongerRangeLiveProductionV1":
         # No mandatory backend: the campaign's identity is its pinned enclave
@@ -2079,6 +2123,54 @@ theorem exactMathematicalResult :
 #print axioms applicationResult
 #print axioms exactMathematicalResult
 '''
+        elif registered_invocation == "ramareProductionFoldsProductionV1":
+            registered_source = f'''
+/-- Registry-fixed execution semantics recovered from the accepted run. -/
+theorem registeredRun :
+    RegisteredInvocation.ramareProductionFoldsProductionV1.Runs
+      certificate.statement.result :=
+  producedOutcome.registered .ramareProductionFoldsProductionV1 (by
+    simp [RegisteredInvocation.certificateBindingCheck,
+      RegisteredInvocation.receiptCheck,
+      RegisteredInvocation.statementCheck,
+      RegisteredInvocation.resultCheck,
+      RegisteredInvocation.ResultAllowed,
+      RegisteredInvocation.sourceBindingDiagnosticCheck,
+      RegisteredInvocation.inputHashDiagnosticCheck,
+      RegisteredInvocation.canonicalInput,
+      RegisteredAlgorithm.algorithmHashDiagnosticCheck,
+      RegisteredAlgorithm.metadataHashesDiagnosticCheck,
+      RegisteredAlgorithm.canonicalDefinition,
+      RegisteredAlgorithm.canonicalParameters,
+      RegisteredAlgorithm.canonicalDomain,
+      RegisteredInvocation.artifactCheck,
+      reviewedProductionDeploymentCheck,
+      reviewedProductionReceiptCheck,
+      RegisteredInvocation.deploymentCheck,
+      RegisteredInvocation.canonicalInputHash,
+      RegisteredAlgorithm.algorithmId,
+      RegisteredAlgorithm.algorithmHash,
+      RegisteredAlgorithm.canonicalParametersHash,
+      RegisteredAlgorithm.canonicalDomainHash,
+      RunClaim.toStatement, certificate, statement, claim, evidence,
+      {registry_entry},
+      {registered_value_theorems}])
+
+/-- The three source-shaped production-fold claims derived from the exact
+finite-fold evidence carried by a successful registered run. -/
+theorem applicationResult :
+    SparkInterval.TernaryGoldbach.RamareNativeFoldContracts.SourceClaims :=
+  RegisteredInvocation.ramareProductionFoldsProductionV1_sourceClaims
+    registeredRun (by rfl)
+
+theorem exactMathematicalResult :
+    SparkInterval.TernaryGoldbach.RamareNativeFoldContracts.SourceClaims :=
+  applicationResult
+
+#print axioms registeredRun
+#print axioms applicationResult
+#print axioms exactMathematicalResult
+'''
         elif registered_invocation == "plattStrongerRangeLiveProductionV1":
             registered_source = f'''
 /-- Registry-fixed execution semantics recovered from the accepted run. -/
@@ -2174,6 +2266,8 @@ theorem exactMathematicalResult :
             "import SparkInterval.Execution.RegisteredSqrt218Certificate\n",
         SQRT218_FIXED_V2_INVOCATION:
             "import SparkInterval.Execution.RegisteredSqrt218FixedV2Certificate\n",
+        "ramareProductionFoldsProductionV1":
+            "import SparkInterval.Execution.RegisteredRamareProductionFoldsCertificate\n",
         # No `Registered...Certificate` adapter exists for this campaign, and
         # none should: there is no source-claim theorem to adapt.  The closed
         # registry itself is the only extra module the generated file needs.

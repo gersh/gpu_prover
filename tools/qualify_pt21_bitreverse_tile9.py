@@ -31,8 +31,8 @@ SOURCE_MANIFEST = (
     "pt21_bitreverse_tile9_repo_source_closure.v1.json"
 )
 EXPECTED_SOURCE_MANIFEST_SHA256 = (
-    "cff3696bbc6ffec6f6c65f6b5ed169391"
-    "1aa94f700dcac10bde5da168ce869be"
+    "d9429e370fbc6ca3326e15f8448ffd13"
+    "8fc69fc5546c25a3ecc24c668604e235"
 )
 EXPECTED_STREAM_SHA256 = (
     "d484eb1f0d382ffcf3683e18cd0c9570"
